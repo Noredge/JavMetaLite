@@ -20,10 +20,6 @@ Windows 内置浏览器需要 WebView2。macOS 包使用 ad-hoc 签名，尚未�
 
 ## 界面预览
 
-按 `Ctrl+F` 可用番号、片名或文件名搜索队列。筛选后，隐藏的影片仍会保留勾选。想只处理当前结果，点**仅勾选显示项**。
-
-[保存预览](docs/images/windows-1.4.0-save.zh-Hans.png)会列出目标路径、待覆盖文件和跨盘传输量。跨盘移动默认使用完整 SHA-256 校验。
-
 ![Windows 1.4.0 的影片队列、封面、完整封套和资料](docs/images/windows-1.4.0-workspace.zh-Hans.png)<br>
 <sub>Windows 1.4.0</sub>
 

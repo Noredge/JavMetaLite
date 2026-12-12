@@ -20,10 +20,6 @@ Windows 內建瀏覽器需要 WebView2。macOS 套件採用 ad-hoc 簽署，尚�
 
 ## 介面預覽
 
-按 `Ctrl+F` 可依番號、片名或檔名搜尋佇列。篩選後，隱藏的影片仍會保留勾選。若只想處理目前的結果，請按**僅勾選顯示項目**。
-
-[儲存預覽](docs/images/windows-1.4.0-save.zh-Hant.png)會列出目標路徑、待覆寫的檔案與跨磁碟傳輸量。跨磁碟移動預設使用完整 SHA-256 驗證。
-
 ![Windows 1.4.0 的影片佇列、封面、完整封套與資料](docs/images/windows-1.4.0-workspace.zh-Hant.png)<br>
 <sub>Windows 1.4.0</sub>
 
