@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace JavMetaLite.App;
 
@@ -31,6 +33,40 @@ internal static class WindowVisualTheme
             Refresh();
             SetCaption(handle, _dark == true);
         };
+    }
+
+    public static void ApplyNotice(Border panel, TextBlock text, bool error)
+    {
+        panel.SetResourceReference(Border.BackgroundProperty, error ? "ErrorFillBrush" : "WarningFillBrush");
+        var foreground = error ? "ErrorTextBrush" : "BatchSourceWarningBrush";
+        panel.SetResourceReference(Border.BorderBrushProperty, foreground);
+        text.SetResourceReference(TextBlock.ForegroundProperty, foreground);
+    }
+
+    public static StackPanel CandidateHeader(string title, string? description, bool selected = false)
+    {
+        var header = new StackPanel { MaxWidth = 490 };
+        var heading = new TextBlock
+        {
+            Text = selected ? "✓ " + title : title,
+            TextWrapping = TextWrapping.Wrap,
+            FontWeight = FontWeights.SemiBold
+        };
+        heading.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush");
+        header.Children.Add(heading);
+        if (!string.IsNullOrWhiteSpace(description))
+        {
+            var detail = new TextBlock
+            {
+                Text = description,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 3, 0, 0)
+            };
+            detail.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            header.Children.Add(detail);
+        }
+        return header;
     }
 
     private static IntPtr WindowsSettingsChanged(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -72,21 +108,20 @@ internal static class WindowVisualTheme
             var enabled = dark ? 1 : 0;
             if (DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkMode, ref enabled, sizeof(int)) != 0)
                 DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkModeBefore20H1, ref enabled, sizeof(int));
-            SetColorAttribute(handle, DwmwaBorderColor, dark ? ToColorRef(57,68,81) : ToColorRef(222,218,211));
-            SetColorAttribute(handle, DwmwaCaptionColor, dark ? ToColorRef(26,32,40) : ToColorRef(252,250,246));
-            SetColorAttribute(handle, DwmwaTextColor, dark ? ToColorRef(238,241,246) : ToColorRef(35,54,78));
+            SetColorAttribute(handle, DwmwaBorderColor, "BorderBrush");
+            SetColorAttribute(handle, DwmwaCaptionColor, "ChromeBrush");
+            SetColorAttribute(handle, DwmwaTextColor, "TextBrush");
         }
         catch (DllNotFoundException) { }
         catch (EntryPointNotFoundException) { }
     }
 
-    private static void SetColorAttribute(IntPtr handle, int attribute, int color)
+    private static void SetColorAttribute(IntPtr handle, int attribute, string resourceKey)
     {
+        if (Application.Current?.TryFindResource(resourceKey) is not SolidColorBrush brush) return;
+        var color = brush.Color.R | (brush.Color.G << 8) | (brush.Color.B << 16);
         _ = DwmSetWindowAttribute(handle, attribute, ref color, Marshal.SizeOf<int>());
     }
-
-    private static int ToColorRef(byte red, byte green, byte blue) =>
-        red | (green << 8) | (blue << 16);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(

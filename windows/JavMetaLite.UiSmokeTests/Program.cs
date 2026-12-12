@@ -49,6 +49,10 @@ internal static partial class Program
                 return RunFinalReviewFixTests(args);
             if (args.FirstOrDefault() == "--version-display")
                 return RunVersionDisplayTests(args);
+            if (args.FirstOrDefault() == "--artwork-safety")
+                return RunArtworkSafety(args.ElementAtOrDefault(1));
+            if (args.FirstOrDefault() == "--screenshots")
+                return RunScreenshots(args);
             if (args.FirstOrDefault() == "--layout")
                 return RunLayoutTests();
             RunTests(args.FirstOrDefault() != "--workspace-details");
@@ -65,6 +69,15 @@ internal static partial class Program
         }
     }
 
+    private static void StartIsolatedUi()
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        { Source = new Uri("/JavMetaLite;component/Resources/Theme.xaml", UriKind.Relative) });
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        AppLog.ConfigureDirectory(Path.Combine(TestSettingsRoot.Value.FullName, "logs"));
+    }
+
     private static void RunIndependentUiSuites()
     {
         TestCloseWaitsForOperation(observeCancellation: true);
@@ -79,12 +92,14 @@ internal static partial class Program
         RunStabilityTask(TestCanceledPreviewRevisitAsync(Path.Combine(
             Path.GetTempPath(), "JavMetaLite-preview-cancel-" + Guid.NewGuid().ToString("N"))));
         RunStabilityTask(TestDelayedViewerAsync());
+        RunStabilityTask(TestArtworkDeletionAsync(TestSettingsRoot.Value.FullName));
         RunStabilityTask(TestQueueKeyboardNavigationAsync(Path.Combine(
             Path.GetTempPath(), "JavMetaLite-queue-keyboard-" + Guid.NewGuid().ToString("N"))));
         Console.WriteLine("UI PASS canceledPreviewRevisit=True canceledSourcePreviewRevisit=True completedPreviewCache=True missingArtworkCache=True lateViewerImageIgnored=True viewerCloseCancels=True");
         TestSearchPredicateParity();
         TestDiscoveryRecognizedSelection();
         TestQueueFilterSelection();
+        TestQueueSearchAndReview();
         TestCleanupNotices();
         RunStabilityTask(TestDuplicateMoviesAsync());
         TestRestrictedLayoutHost();
@@ -183,11 +198,11 @@ internal static partial class Program
             ?? throw new InvalidOperationException("Preview 26 fanart 状态层未创建。 ");
         var retryFailedSourcesButton = window.FindName("RetryFailedSourcesButton") as Button
             ?? throw new InvalidOperationException("Preview 32 底部失败来源重试入口未创建。 ");
-        var brandIconImage = window.FindName("BrandIconImage") as Image
-            ?? throw new InvalidOperationException("没有找到应用品牌图标。 ");
-        if (window.Icon is null || brandIconImage.Source is null)
+        var queueHeader = (Grid)window.FindName("QueueHeader");
+        if (window.Icon is null || FindVisualChildren<Image>(queueHeader).Any() ||
+            !queueHeader.Children.OfType<TextBlock>().Any(label => label.IsVisible && label.Text == "JavMetaLite"))
         {
-            throw new InvalidOperationException("v0.9 dev3 窗口图标或页眉图标未成功载入。 ");
+            throw new InvalidOperationException("Expected a window icon and a text-only JavMetaLite header.");
         }
         if (!application.Resources.MergedDictionaries.Any(dictionary =>
                 dictionary.Source?.OriginalString.EndsWith("Resources/Theme.xaml", StringComparison.OrdinalIgnoreCase) == true) ||
@@ -1861,7 +1876,8 @@ internal static partial class Program
             skipVerificationCheckBox.IsChecked = true;
             window.UpdateLayout();
             if (!targetPathHintText.Text.Contains("快速跨盘复制", StringComparison.Ordinal) ||
-                !targetPathHintText.Text.Contains("仅检查文件大小", StringComparison.Ordinal) ||
+                !targetPathHintText.Text.Contains("不校验影片内容", StringComparison.Ordinal) ||
+                !skipVerificationCheckBox.ToolTip.ToString()!.Contains("修改时间", StringComparison.Ordinal) ||
                 targetPathHintText.Text.Contains("风险自负", StringComparison.Ordinal) ||
                 !Equals(skipVerificationCheckBox.Content, "跳过跨盘 SHA-256 校验"))
             {
@@ -2527,9 +2543,10 @@ internal static partial class Program
             ?? throw new InvalidOperationException("Preview 2 清空队列没有返回任务。 ")));
         WaitForCondition(
             () => movieQueueList.Items.Count == 0 &&
-                  queuePanel.Visibility == Visibility.Visible &&
+                  queuePanel.Visibility == Visibility.Collapsed &&
+                  !((Button)queueWindow.FindName("QueueToggleButton")).IsVisible &&
                   !clearQueueButton.IsEnabled,
-            "Preview 2 清空队列后没有保留空批量工作区。 ");
+            "Clearing the queue left an empty panel or toggle visible.");
         queueWindow.Close();
 
         AppLog.ConfigureDirectory(null);

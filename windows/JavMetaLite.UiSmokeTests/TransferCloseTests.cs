@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using JavMetaLite.App;
+using JavMetaLite.Core.Services;
 
 namespace JavMetaLite.UiSmokeTests;
 
@@ -13,6 +14,7 @@ internal static partial class Program
     private static int RunTransferCloseChecks(string outputPath)
     {
         var output = Directory.CreateDirectory(outputPath);
+        AppLog.ConfigureDirectory(Path.Combine(output.FullName, "logs"));
         var input = Directory.CreateTempSubdirectory("JavMetaLite-transfer-close-");
         var target = output.CreateSubdirectory("transfer-" + Guid.NewGuid().ToString("N"));
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -107,11 +109,21 @@ internal static partial class Program
                 WaitForTask(done.Task.WaitAsync(TimeSpan.FromSeconds(75)));
             }
             finally { label.RemoveValueChanged(status, Observe); }
-            var next = stages.FirstOrDefault(s => s.Label.Contains("BBB-102") && s.Label.Contains("复制影片"));
+            static string StageLabel(string movie, string key) =>
+                LocalizationService.Get("Status.BatchSaveProgress", movie, LocalizationService.Get(key));
+            var next = stages.FirstOrDefault(s => s.Label == StageLabel("BBB-102", "Progress.Copying"));
+            foreach (var movie in new[] { "AAA-101", "BBB-102" })
+            {
+                bool Saw(string key) => stages.Any(s => s.Label == StageLabel(movie, key));
+                // Both modes check file identity before retirement. Only full mode reads both hashes.
+                if (Saw("Progress.VerifyingSource") != full || Saw("Progress.Verifying") != full ||
+                    !Saw(full ? "Progress.RetiringSource" : "Progress.RetiringSourceFast"))
+                    throw new InvalidOperationException($"Unexpected verification stages for {movie} ({theme}): " +
+                        string.Join(" | ", stages.Select(s => s.Label)));
+            }
             if (!snapshot || values.Count < 4 || !values.SequenceEqual(values.Order()) || values[^1] != 100 ||
                 next.Value is < 25 or > 27 || panel.IsVisible || paths.Any(File.Exists) ||
-                Directory.GetFiles(target.FullName, "*.mp4", SearchOption.AllDirectories).Length != 3 ||
-                stages.Any(s => s.Label.Contains("复核来源")) != full)
+                Directory.GetFiles(target.FullName, "*.mp4", SearchOption.AllDirectories).Length != 3)
                 throw new InvalidOperationException($"Incorrect aggregate transfer progress: {theme}, movie two starts at {next.Value}%, max={values.LastOrDefault()}.");
             Console.WriteLine($"PASS {theme}: two movies, three parts, unequal sizes, second movie at {next.Value}%, monotonic through 100 and hidden at rest.");
         }

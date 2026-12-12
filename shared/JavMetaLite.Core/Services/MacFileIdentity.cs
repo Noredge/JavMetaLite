@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace JavMetaLite.Core.Services;
 
@@ -24,6 +25,23 @@ internal readonly record struct MacFileIdentity(uint Device, ulong FileId)
 
     internal static bool TryRead(string path, out MacFileIdentity identity, out Exception? error)
     {
+        if (!OperatingSystem.IsMacOS()) { identity = default; error = null; return false; }
+        try
+        {
+            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            return TryRead(file, out identity, out error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            identity = default;
+            error = exception;
+            return false;
+        }
+    }
+
+    internal static bool TryRead(SafeFileHandle file, out MacFileIdentity identity, out Exception? error)
+    {
         identity = default;
         error = null;
         if (!OperatingSystem.IsMacOS()) return false;
@@ -34,8 +52,6 @@ internal readonly record struct MacFileIdentity(uint Device, ulong FileId)
                 error = new IOException("File identity ABI layout is unsupported; path was kept separate.");
                 return false;
             }
-            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete);
             // Public Darwin sys/attr.h: ATTR_BIT_MAP_COUNT=5,
             // ATTR_CMN_DEVID=0x2 (dev_t), ATTR_CMN_FILEID=0x02000000 (uint64_t).
             // Attributes are returned in bitmap order, preceded by a uint32 length.

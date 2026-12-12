@@ -79,17 +79,33 @@ public sealed class MovieJob : IDisposable, INotifyPropertyChanged
 
     public MovieMetadata Metadata => _metadata;
 
-    // The native Worker commits an edited ID through this boundary. Online
+    internal bool HasReviewSources => SourceResults.Count != 0 || ManualArtworkCandidate is not null || LocalSourceMetadata is not null;
+
+    // Keep the editor bound to the job even when an edit replaces Metadata.
+    public string ReviewedId
+    {
+        get => Metadata.Id;
+        set => ChangeReviewedId(value);
+    }
+
+    // Both front ends commit an edited ID through this boundary. Online
     // candidates belong to one normalized movie ID, while the imported NFO's
     // raw XML/fingerprint and explicit manual review still belong to this file.
     public void ChangeReviewedId(string value)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (Metadata.Id == value) return;
         if (string.Equals(MovieIdParser.Normalize(Metadata.Id), MovieIdParser.Normalize(value), StringComparison.OrdinalIgnoreCase))
         {
             _changingEquivalentId = true;
             try { Metadata.Id = value; }
             finally { _changingEquivalentId = false; }
+            return;
+        }
+        if (!HasReviewSources)
+        {
+            // No provider data to detach while entering a number for the first time.
+            Metadata.Id = value;
             return;
         }
         var manual = Enum.GetValues<MetadataField>().Select(MetadataReview.GetSelectedCandidate)
@@ -98,8 +114,8 @@ public sealed class MovieJob : IDisposable, INotifyPropertyChanged
         var source = SourceResults.FirstOrDefault(candidate => candidate.SourceName == Metadata.SourceName);
         var manualUrl = source is null || Metadata.SourceUrl != source.SourceUrl ? Metadata.SourceUrl : null;
         var samples = Metadata.ScreenshotUrls.Where(location => LocalExtrafanartPaths.Contains(location, FileSystemPathSemantics.PathComparer)).ToArray();
-        var local = LocalSourceMetadata is null ? null : CloneMetadata(LocalSourceMetadata);
-        var metadata = local is null ? new MovieMetadata() : CloneMetadata(local);
+        var local = LocalSourceMetadata is null ? null : LocalSourceMetadata.Copy();
+        var metadata = local is null ? new MovieMetadata() : local.Copy();
         metadata.Id = value;
         if (manualUrl is not null) metadata.SourceUrl = manualUrl;
         _reviewedFields.Clear();
@@ -107,6 +123,7 @@ public sealed class MovieJob : IDisposable, INotifyPropertyChanged
         ManualArtworkCandidate = null;
         PreferredArtworkSourceName = LocalArtworkCandidate?.Source.Name;
         _onlineExtrafanartCandidateId = null;
+        _hasFreshOnlineSamples = false;
         AvailableScreenshotUrls = LocalExtrafanartPaths.ToArray();
         ReplaceMetadata(metadata, local is null ? [] : [local], []);
         foreach (var candidate in manual)
@@ -119,6 +136,7 @@ public sealed class MovieJob : IDisposable, INotifyPropertyChanged
         LastSearchError = null;
         SearchState = string.IsNullOrWhiteSpace(MovieIdParser.Normalize(value)) ? MovieSearchState.NeedsId : MovieSearchState.Searchable;
         OnPropertyChanged(nameof(CanReplaceLocalExtrafanart));
+        MetadataPropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(MovieMetadata.Id)));
     }
 
     public MetadataReviewSession MetadataReview => _metadataReview;
@@ -407,7 +425,7 @@ public sealed class MovieJob : IDisposable, INotifyPropertyChanged
         SetLocalExtrafanart(local.LocalExtrafanartPaths);
         if (LocalSourceMetadata is not null)
         {
-            var reviewed = CloneMetadata(Metadata);
+            var reviewed = Metadata.Copy();
             if (string.IsNullOrWhiteSpace(reviewed.SourceUrl)) reviewed.SourceUrl = LocalSourceMetadata.SourceUrl;
             ReplaceMetadata(reviewed, [.. SourceResults, LocalSourceMetadata], CaptureManualCandidates(),
                 fallbackSource: LocalSourceMetadata.SourceName);
@@ -517,7 +535,8 @@ public sealed class MovieJob : IDisposable, INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(onlineSources);
 
         // Editable values must never mutate the provider result reused by retries.
-        preferredOnlineMetadata = CloneMetadata(preferredOnlineMetadata);
+        if (onlineSources.Count == 0) onlineSources = [preferredOnlineMetadata];
+        preferredOnlineMetadata = preferredOnlineMetadata.Copy();
         var movieId = MovieIdParser.Normalize(preferredOnlineMetadata.Id);
         // New results win per provider. Only other providers for this title remain available for review.
         var queriedSources = attempts?.Select(attempt => attempt.SourceName).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -641,7 +660,7 @@ public sealed class MovieJob : IDisposable, INotifyPropertyChanged
             .Where(field => !string.IsNullOrWhiteSpace(importedSnapshot.GetValue(field)))
             .ToArray();
         var retainedManualCandidates = CaptureManualCandidates();
-        var currentMetadata = CloneMetadata(Metadata);
+        var currentMetadata = Metadata.Copy();
         ApplyImportedSupportingMetadata(currentMetadata, onlineSource);
         var updatedSources = SourceResults
             .Where(existing => !string.Equals(
@@ -933,6 +952,7 @@ public sealed class MovieJob : IDisposable, INotifyPropertyChanged
 
         _metadata = metadata;
         OnPropertyChanged(nameof(Metadata));
+        OnPropertyChanged(nameof(ReviewedId));
         _metadata.PropertyChanged += Metadata_PropertyChanged;
         _sourceResults = sourceResults.ToArray();
         _metadataReview = MetadataReviewSession.Create(metadata, _sourceResults.ToArray());
@@ -1013,32 +1033,6 @@ public sealed class MovieJob : IDisposable, INotifyPropertyChanged
         _ => throw new ArgumentOutOfRangeException(nameof(field), field, null)
     };
 
-    private static MovieMetadata CloneMetadata(MovieMetadata source) => new()
-    {
-        Id = source.Id,
-        Title = source.Title,
-        OriginalTitle = source.OriginalTitle,
-        ReleaseDate = source.ReleaseDate,
-        Director = source.Director,
-        Maker = source.Maker,
-        Label = source.Label,
-        Series = source.Series,
-        RuntimeMinutes = source.RuntimeMinutes,
-        ActorsText = source.ActorsText,
-        GenresText = source.GenresText,
-        Plot = source.Plot,
-        Rating = source.Rating,
-        ContentId = source.ContentId,
-        PosterUrl = source.PosterUrl,
-        CoverUrl = source.CoverUrl,
-        FallbackCoverUrl = source.FallbackCoverUrl,
-        SourceUrl = source.SourceUrl,
-        SourceName = source.SourceName,
-        SourceDisplayName = source.SourceDisplayName,
-        Actors = source.Actors.Select(actor => new ActorMetadata(actor.Name, actor.ImageUrl)).ToArray(),
-        ScreenshotUrls = source.ScreenshotUrls.ToArray()
-    };
-
     private static void ApplyImportedSupportingMetadata(MovieMetadata target, MovieMetadata source)
     {
         if (!string.IsNullOrWhiteSpace(source.ContentId))
@@ -1061,6 +1055,7 @@ public sealed class MovieJob : IDisposable, INotifyPropertyChanged
 
     private void HandleMetadataPropertyChanged(PropertyChangedEventArgs eventArgs)
     {
+        if (eventArgs.PropertyName == nameof(MovieMetadata.Id)) OnPropertyChanged(nameof(ReviewedId));
         if (!_changingEquivalentId && eventArgs.PropertyName is nameof(MovieMetadata.Id) or nameof(MovieMetadata.CoverUrl) or
             nameof(MovieMetadata.FallbackCoverUrl) or nameof(MovieMetadata.PosterUrl))
             InvalidateCoverResolution();

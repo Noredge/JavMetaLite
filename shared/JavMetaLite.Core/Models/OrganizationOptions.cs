@@ -100,6 +100,13 @@ public sealed record VideoFileTransfer(
     bool RequiresVerifiedCopy)
 {
     public bool WillMove => !JavMetaLite.Core.Services.FileSystemPathSemantics.PathsEqual(SourcePath, TargetPath);
+    internal Services.VideoSourceSnapshot? PreviewSource { get; init; }
+
+    internal void VerifySource(Microsoft.Win32.SafeHandles.SafeFileHandle? handle = null)
+    {
+        if (PreviewSource is null) throw new IOException("Missing movie preview: " + SourcePath);
+        PreviewSource.Verify(SourcePath, handle);
+    }
 }
 
 public sealed record SavePlan(
@@ -114,6 +121,8 @@ public sealed record SavePlan(
     IReadOnlyList<string> BlockingConflicts)
 {
     public SaveOptions OutputGenerationOptions { get; init; } = SaveOptions;
+
+    internal MovieMetadata? ReviewedMetadata { get; init; }
 
     public LocalSaveContext? LocalContext { get; init; }
 
@@ -132,7 +141,7 @@ public sealed record SavePlan(
 
     public IReadOnlyList<SourceFileExpectation> SourceFileExpectations { get; init; } = [];
 
-    // Optional immutable preview snapshots. Existing Windows plans retain their defaults.
+    // Every planned sidecar write has an occupancy snapshot, including absent targets.
     public IReadOnlyList<TargetFileExpectation> PreviewTargetExpectations { get; init; } = [];
 
     public IReadOnlyList<string> SourcePathsToRetire { get; init; } = [];

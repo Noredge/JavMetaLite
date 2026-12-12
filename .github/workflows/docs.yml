@@ -7,6 +7,7 @@ on:
       - '**/*.md'
       - 'docs/**'
       - 'scripts/ci/check_docs.py'
+      - 'scripts/ci/test_ci_tools.py'
       - '.github/workflows/docs.yml'
   pull_request:
     branches: [main]
@@ -22,4 +23,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - run: python3 scripts/ci/test_ci_tools.py DocumentTests
       - run: python3 scripts/ci/check_docs.py

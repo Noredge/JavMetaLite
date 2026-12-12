@@ -21,23 +21,28 @@ internal static class MovieQueueImport
 
     // Only NEW, unattached jobs cross this boundary. No UI-bound job is mutated on a worker.
     public static Task<(MovieJob Job, MovieJobLoadResult Result)> LoadNewAsync(MovieFileSet fileSet, CancellationToken token) =>
-        Task.Run(() => LoadNewCoreAsync(fileSet, token), token);
+        Task.Run(() => LoadNewCoreAsync(fileSet, null, token), token);
 
-    private static async Task<(MovieJob Job, MovieJobLoadResult Result)> LoadNewCoreAsync(MovieFileSet fileSet, CancellationToken token)
+    private static async Task<(MovieJob Job, MovieJobLoadResult Result)> LoadNewCoreAsync(
+        MovieFileSet fileSet, LocalSidecarInventoryScope? inventory, CancellationToken token)
     {
         var job = new MovieJob();
         try
         {
-            var result = await MovieJobLoader.LoadAsync(job, fileSet.VideoPaths, WindowsArtworkImageProcessor.Instance, token);
+            var result = await MovieJobLoader.LoadAsync(job, fileSet.VideoPaths, WindowsArtworkImageProcessor.Instance, inventory, token);
             token.ThrowIfCancellationRequested();
             return (job, result);
         }
         catch { job.Dispose(); throw; }
     }
 
-    public static Task<IReadOnlyList<MovieQueueLoadItem>> LoadBatchAsync(MovieFileSet[] fileSets, CancellationToken token) =>
+    public static Task<IReadOnlyList<MovieQueueLoadItem>> LoadBatchAsync(MovieFileSet[] fileSets, CancellationToken token,
+        Action<string, CancellationToken>? afterCapture = null) =>
         Task.Run<IReadOnlyList<MovieQueueLoadItem>>(async () =>
         {
+            // Scope the inventory to one unpublished chunk. Recheck the directory
+            // before any of these jobs can be attached to the UI.
+            var inventory = new LocalSidecarInventoryScope(afterCapture);
             var loaded = new List<MovieQueueLoadItem>();
             try
             {
@@ -46,12 +51,13 @@ internal static class MovieQueueImport
                     token.ThrowIfCancellationRequested();
                     try
                     {
-                        var item = await LoadNewCoreAsync(fileSet, token);
+                        var item = await LoadNewCoreAsync(fileSet, inventory, token);
                         loaded.Add(new MovieQueueLoadItem(fileSet, item.Job, item.Result, null));
                     }
                     catch (OperationCanceledException) { throw; }
                     catch (Exception error) { loaded.Add(new MovieQueueLoadItem(fileSet, null, null, error)); }
                 }
+                inventory.ValidateReusedDirectories(token);
                 token.ThrowIfCancellationRequested();
                 return loaded;
             }

@@ -101,6 +101,15 @@ internal sealed partial class Workspace
             // excluded: recovery must not add a full-film read to an NFO-only save.
             BeforeFiles = item.Stamps.Where(stamp => stamp.Hash is not null || !stamp.Exists).ToArray()
         };
+        // A keep-only plan can have no recoverable file stamps. Do not create
+        // staging directories or a journal for a transaction with no writes.
+        if (journal.BeforeFiles.Length == 0 && !item.Plan.HasActualChanges &&
+            item.Plan.SidecarTransfers.Count == 0 && item.Plan.SourcePathsToRetire.Count == 0)
+        {
+            await ValidateStampsAsync(item, token);
+            return new OrganizedSaveResult(new SaveResult(null, null, null, [], false), item.Plan.SourceVideoPath, false)
+                { VideoPaths = item.Plan.VideoTransfers.Select(part => part.SourcePath).ToArray() };
+        }
         var journalPath = Path.Combine(_recoveryRoot, journal.TransactionId + ".json");
         OrganizedSaveResult? committedResult = null;
         try
@@ -111,10 +120,17 @@ internal sealed partial class Workspace
             var service = _organizationFactory(output);
             var progress = new SynchronousProgress<FileTransactionProgress>(stage =>
             {
-                journal.Phase = stage.Stage.ToString();
-                if (stage.TemporaryPath is { } temp && !journal.TemporaryPaths.Contains(temp)) journal.TemporaryPaths.Add(temp);
-                WriteJournal(journalPath, journal);
-                Progress(op, stage.Stage.ToString(), new { jobId = entry.Id, currentIndex = Array.IndexOf(preview.Items, item) + 1,
+                var phase = stage.Stage.ToString();
+                var changed = journal.Phase != phase;
+                journal.Phase = phase;
+                if (stage.TemporaryPath is { } temp && !journal.TemporaryPaths.Contains(temp))
+                {
+                    journal.TemporaryPaths.Add(temp);
+                    changed = true;
+                }
+                // Byte counts are sent to the UI, but aren't part of the durable journal.
+                if (changed) WriteJournal(journalPath, journal);
+                Progress(op, phase, new { jobId = entry.Id, currentIndex = Array.IndexOf(preview.Items, item) + 1,
                     totalJobs = preview.Items.Length, completedBytes = stage.BytesProcessed, totalBytes = stage.TotalBytes });
             });
             committedResult = await service.ExecuteAsync(item.Plan, entry.Job.Metadata, item.Plan.SaveOptions.OverwriteExisting, token, progress);
@@ -172,6 +188,10 @@ internal sealed partial class Workspace
                 var previousSource = entry.Job.ArtworkReview.SelectedCandidate?.Source.Name;
                 var previousSamples = entry.Job.Metadata.ScreenshotUrls.ToArray();
                 entry.Job.UpdateVideoPaths(result.VideoPaths);
+                // Reload merges local stills into the review. Detach old paths
+                // first, including shared stills left with the other movies.
+                var currentStills = fresh.LocalExtrafanartPaths.ToHashSet(FileSystemPathSemantics.PathComparer);
+                entry.Job.RemoveLocalArtworkLocations(entry.Job.LocalExtrafanartPaths.Where(path => !currentStills.Contains(path)));
                 if (plan.SaveOptions.WriteNfo && fresh.LocalMetadataBundle is { } bundle)
                     entry.Job.ApplyLocalMetadata(bundle, LocalMetadataReviewComposer.CreateLocal(bundle.Metadata));
                 else
@@ -188,7 +208,7 @@ internal sealed partial class Workspace
                         if (!ArtworkLocationHelper.TryGetLocalPath(location, out var local)) { samples.Add(location); continue; }
                         var transfer = plan.SidecarTransfers.FirstOrDefault(t => FileSystemPathSemantics.PathsEqual(t.SourcePath, local));
                         if (transfer is not null) samples.Add(transfer.DestinationPath);
-                        else if (!plan.SourcePathsToRetire.Any(path => FileSystemPathSemantics.PathsEqual(path, local))) samples.Add(location);
+                        else if (currentStills.Contains(local)) samples.Add(location);
                     }
                     // Regenerated local samples can change names; retired source URLs must not survive.
                     samples.AddRange(result.Outputs.ExtrafanartPaths);
@@ -250,6 +270,13 @@ internal sealed partial class Workspace
     private static FileStamp[] BuildRecoveryAfter(PreviewItem item, FileStamp[] before, OrganizedSaveResult saved)
     {
         var result = new List<FileStamp>();
+        var comparer = FileSystemPathSemantics.PathComparer;
+        // A same-volume rename retains the file itself. Core need not hash
+        // that video again: its validated source stamp follows it to the target.
+        var renamed = item.Plan.VideoTransfers.Where(video => !item.Plan.RequiresVerifiedVideoCopy &&
+                !comparer.Equals(video.SourcePath, video.TargetPath))
+            .ToDictionary(video => video.TargetPath,
+                video => before.Single(stamp => comparer.Equals(stamp.Path, video.SourcePath)), comparer);
         foreach (var stamp in before)
         {
             // All these names were canonicalized by the frozen plan. Compare their
@@ -259,6 +286,7 @@ internal sealed partial class Workspace
             var retired = item.Plan.SourcePathsToRetire.Any(path => FileSystemPathSemantics.PathComparer.Equals(path, stamp.Path)) ||
                 item.Plan.VideoTransfers.Any(video => !FileSystemPathSemantics.PathComparer.Equals(video.SourcePath, video.TargetPath) && FileSystemPathSemantics.PathComparer.Equals(video.SourcePath, stamp.Path));
             var expected = committed is not null ? new FileStamp(stamp.Path, true, committed.Length, committed.WriteTicks, committed.Sha256)
+                : renamed.TryGetValue(stamp.Path, out var source) ? source with { Path = stamp.Path }
                 : retired ? new FileStamp(stamp.Path, false, 0, 0, null) : stamp;
             // Hashes originate from Core's private staged output / verified video
             // copy, never from bytes an external editor could replace after commit.

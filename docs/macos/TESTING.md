@@ -41,6 +41,12 @@ The Mac gate runs:
 
 `test.sh` sets `JAVMETALITE_TEST_WORKER` and builds the separate, nonpublishable `JavMetaLite.Worker.RegressionHost`. It requires fixed-HTTP provider integration; direct ad-hoc Swift/Python runs may skip Worker-dependent cases when their environment is missing. Fixture RPC, HTTP injection and regression configuration are unavailable in the shipping Worker.
 
+## Supplemental Worker checks on Windows
+
+The Python Worker suites can also run against the Windows builds of the Worker and its regression host. Set `JAVMETALITE_SEARCH_TEST_HOST` to the host executable. Set `JAVMETALITE_TEST_COPY_ROOT` to a writable test directory on another drive so the copy and cancellation cases exercise the production cross-volume path. The tests create their own temporary subdirectories.
+
+Windows may skip checks requiring symbolic-link privileges, Unix permission bits or an unavailable second volume. Review the individual skips in `*.timings.json`. Run the native Mac gates separately for Swift, APFS and POSIX locking behavior.
+
 ## Package verification
 
 ```sh

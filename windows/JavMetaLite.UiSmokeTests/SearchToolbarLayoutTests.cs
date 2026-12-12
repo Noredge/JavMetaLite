@@ -33,6 +33,7 @@ internal static partial class Program
         var sourceLabel = (TextBlock)window.FindName("AutomaticSourceText");
         try
         {
+            LoadLayoutMovie(window);
             foreach (var code in UiLanguageCodes.Supported)
             {
                 language.SelectedItem = language.Items.OfType<ComboBoxItem>().Single(item => item.Tag?.ToString() == code);

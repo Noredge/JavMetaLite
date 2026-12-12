@@ -18,7 +18,8 @@ public sealed class OutputService : IDisposable
         _imageProcessor = imageProcessor ?? throw new ArgumentNullException(nameof(imageProcessor));
         _ownsClient = httpClient is null;
         _httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) JavMetaLite/0.4");
+        if (_httpClient.DefaultRequestHeaders.UserAgent.Count == 0)
+            _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 JavMetaLite");
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("image/jpeg"));
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("image/*", 0.9));
     }
@@ -88,6 +89,7 @@ public sealed class OutputService : IDisposable
         }
 
         var directory = Path.GetDirectoryName(outputVideoPath)!;
+        var generatedHashes = new Dictionary<string, string>(FileSystemPathSemantics.PathComparer);
         var baseName = Path.GetFileNameWithoutExtension(outputVideoPath);
         var names = outputFileNames ?? OutputFileNames.Create(baseName, namingMode);
         var nfoPath = options.WriteNfo
@@ -161,7 +163,7 @@ public sealed class OutputService : IDisposable
                 : fanartPath is null ? null : Path.GetFileName(fanartPath);
             if (nfoWriteContext?.LocalBundle is not null)
             {
-                await NfoRoundTripWriter.WriteAsync(
+                generatedHashes[nfoPath] = await NfoRoundTripWriter.WriteWithHashAsync(
                     nfoPath,
                     nfoWriteContext.LocalBundle,
                     metadata,
@@ -175,7 +177,7 @@ public sealed class OutputService : IDisposable
             }
             else
             {
-                await NfoWriter.WriteAsync(
+                generatedHashes[nfoPath] = await NfoWriter.WriteWithHashAsync(
                     nfoPath,
                     metadata,
                     posterReference,
@@ -190,7 +192,8 @@ public sealed class OutputService : IDisposable
             $"metadata 临时写入完成 base={baseName} nfo={nfoPath is not null} poster={posterPath is not null} " +
             $"fanart={fanartPath is not null} extrafanart={extraPaths.Length}");
         timing.Complete();
-        return new SaveResult(nfoPath, posterPath, fanartPath, extraPaths, options.DownloadFanart && cover is not null);
+        return new SaveResult(nfoPath, posterPath, fanartPath, extraPaths, options.DownloadFanart && cover is not null)
+            { GeneratedHashes = generatedHashes };
 
         async Task ProcessAndWriteAsync(string path, DownloadedImage image, bool poster)
         {
@@ -201,6 +204,7 @@ public sealed class OutputService : IDisposable
                 : png ? _imageProcessor.CreateFanartPng(image.Bytes)
                     : _imageProcessor.CreateFanartJpeg(image.Bytes);
             timing.Begin("imageWrite");
+            generatedHashes[path] = Convert.ToHexString(SHA256.HashData(bytes));
             await WriteImageAsync(path, bytes, options.OverwriteExisting, cancellationToken);
         }
     }
@@ -391,38 +395,7 @@ public sealed class OutputService : IDisposable
         {
             try
             {
-                // ResponseHeadersRead ends HttpClient's timeout at headers. Keep a deadline
-                // across body reads too, so a stalled provider cannot hold a save indefinitely.
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                deadline.CancelAfter(_httpClient.Timeout == Timeout.InfiniteTimeSpan
-                    ? TimeSpan.FromSeconds(45) : _httpClient.Timeout);
-                using var request = new HttpRequestMessage(HttpMethod.Get, candidate);
-                if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) &&
-                    (uri.Host.EndsWith(".dmm.co.jp", StringComparison.OrdinalIgnoreCase) ||
-                     uri.Host.EndsWith(".dmm.com", StringComparison.OrdinalIgnoreCase)))
-                {
-                    request.Headers.Referrer = new Uri("https://www.dmm.co.jp/");
-                }
-
-                using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
-                response.EnsureSuccessStatusCode();
-                var mediaType = response.Content.Headers.ContentType?.MediaType;
-                if (!string.IsNullOrWhiteSpace(mediaType) &&
-                    !mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) &&
-                    !mediaType.Equals("application/octet-stream", StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new InvalidDataException("图片地址没有返回图片。 ");
-                }
-
-                if (response.Content.Headers.ContentLength > ArtworkLocationHelper.MaximumLocalImageBytes)
-                    throw new InvalidDataException("Image exceeds the encoded byte limit.");
-                await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
-                var bytes = await ArtworkLocationHelper.ReadBoundedImageAsync(stream, deadline.Token);
-                if (bytes.Length < 128)
-                {
-                    throw new InvalidDataException("下载到的图片太小，可能是网站错误页面。 ");
-                }
-
+                var bytes = await ArtworkLocationHelper.DownloadCandidateAsync(_httpClient, candidate, cancellationToken);
                 var dimensions = _imageProcessor.GetDimensions(bytes);
                 return new DownloadedImage(
                     candidate,
@@ -430,14 +403,6 @@ public sealed class OutputService : IDisposable
                     dimensions.Width,
                     dimensions.Height,
                     Convert.ToHexString(SHA256.HashData(bytes)));
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (OperationCanceledException exception)
-            {
-                lastError = new IOException("Image response body exceeded the download deadline.", exception);
             }
             catch (Exception exception) when (IsRecoverableImageError(exception))
             {

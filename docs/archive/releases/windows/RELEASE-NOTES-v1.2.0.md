@@ -72,6 +72,6 @@ Published 2026-09-05. 本页记录 1.2.0 的功能与使用边界。
 
 ## More
 
-[Screenshots](../../../SCREENSHOTS.md#windows-120) · [Changelog](../../../../CHANGELOG.md) · [Testing](../../../windows/TESTING.md)
+[Windows 1.2.0 screenshots](https://github.com/Noredge/JavMetaLite/blob/3f94ed9279415ba6099a2d730643fc1af6b28017/docs/SCREENSHOTS.md#windows-120) · [Changelog](../../../../CHANGELOG.md) · [Testing](../../../windows/TESTING.md)
 
 Screenshots use synthetic data and identify the build shown. Release packages include SHA-256 checksums.

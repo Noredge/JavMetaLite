@@ -8,8 +8,8 @@ public static class LocalMetadataReviewComposer
     {
         ArgumentNullException.ThrowIfNull(localMetadata);
 
-        var source = Clone(localMetadata);
-        return new LocalMetadataReviewComposition(Clone(source), [source]);
+        var source = localMetadata.Copy();
+        return new LocalMetadataReviewComposition(source.Copy(), [source]);
     }
 
     public static LocalMetadataReviewComposition ComposeWithOnline(
@@ -21,8 +21,8 @@ public static class LocalMetadataReviewComposer
         ArgumentNullException.ThrowIfNull(onlinePreferred);
         ArgumentNullException.ThrowIfNull(onlineSources);
 
-        var local = Clone(localSource);
-        var online = Clone(onlinePreferred);
+        var local = localSource.Copy();
+        var online = onlinePreferred.Copy();
         var metadata = MetadataMerger.Merge(online, local);
 
         // Actors are one selectable field. Do not silently union online actors into
@@ -45,7 +45,7 @@ public static class LocalMetadataReviewComposer
                 continue;
             }
 
-            var snapshot = Clone(source);
+            var snapshot = source.Copy();
             if (sourceNames.Add(GetSourceKey(snapshot)))
             {
                 sources.Add(snapshot);
@@ -65,31 +65,6 @@ public static class LocalMetadataReviewComposer
 
         return new LocalMetadataReviewComposition(metadata, sources);
     }
-
-    private static MovieMetadata Clone(MovieMetadata source) => new()
-    {
-        Id = source.Id,
-        Title = source.Title,
-        OriginalTitle = source.OriginalTitle,
-        ReleaseDate = source.ReleaseDate,
-        Director = source.Director,
-        Maker = source.Maker,
-        Label = source.Label,
-        RuntimeMinutes = source.RuntimeMinutes,
-        ActorsText = source.ActorsText,
-        GenresText = source.GenresText,
-        Plot = source.Plot,
-        Rating = source.Rating,
-        ContentId = source.ContentId,
-        PosterUrl = source.PosterUrl,
-        CoverUrl = source.CoverUrl,
-        FallbackCoverUrl = source.FallbackCoverUrl,
-        SourceUrl = source.SourceUrl,
-        SourceName = source.SourceName,
-        SourceDisplayName = source.SourceDisplayName,
-        Actors = source.Actors.Select(actor => new ActorMetadata(actor.Name, actor.ImageUrl)).ToArray(),
-        ScreenshotUrls = source.ScreenshotUrls.ToArray()
-    };
 
     private static string GetSourceKey(MovieMetadata metadata) =>
         string.IsNullOrWhiteSpace(metadata.SourceName)

@@ -256,9 +256,8 @@ internal sealed class ArtworkDiskCache : IDisposable
                 if (!HasOwner(directory)) { _unownedSessions++; continue; }
                 using var ownership = OpenOwnership(Path.Combine(directory, LockName), create: false);
                 if (ownership is null) { _activeSessions++; continue; }
-                // Ownership is held across validation and deletion. An old version
-                // with no recognized marker is deliberately never reclaimed.
-                if (DeleteOwnedSession(directory)) _removedSessions++;
+                // Only a recognized, inactive cache can be reclaimed.
+                if (DeleteOwnedSession(directory, ownership)) _removedSessions++;
                 else _unsafeSessions++;
             }
             catch (IOException) { _cleanupFailures++; }
@@ -283,13 +282,17 @@ internal sealed class ArtworkDiskCache : IDisposable
             value.TryGetProperty("sessionId", out var id) && id.ValueKind == JsonValueKind.String && id.GetString() == name;
     }
 
-    private static bool DeleteOwnedSession(string directory)
+    private static bool DeleteOwnedSession(string directory, FileStream ownership)
     {
         FileSystemPathSemantics.ValidateCanonicalPath(directory);
         if (IsLink(new DirectoryInfo(directory)) || !HasOwner(directory)) return false;
         var entries = new DirectoryInfo(directory).EnumerateFileSystemInfos().ToArray();
         if (entries.Any(e => IsLink(e) || e is DirectoryInfo || e.Name != OwnerName && e.Name != LockName && !PayloadName.IsMatch(e.Name))) return false;
-        foreach (var entry in entries.Where(e => e.Name != LockName)) File.Delete(entry.FullName);
+        foreach (var entry in entries.Where(e => e.Name != LockName && e.Name != OwnerName)) File.Delete(entry.FullName);
+        // Retain exclusive ownership until every payload and the admission
+        // marker are gone. Windows cannot unlink an open FileShare.None lock.
+        File.Delete(Path.Combine(directory, OwnerName));
+        if (OperatingSystem.IsWindows()) ownership.Dispose();
         File.Delete(Path.Combine(directory, LockName));
         Directory.Delete(directory, recursive: false);
         return true;
@@ -327,7 +330,7 @@ internal sealed class ArtworkDiskCache : IDisposable
             if (_disposed) return;
             _disposed = true;
             foreach (var lease in _leases.Values.ToArray()) Revoke(lease);
-            try { DeleteOwnedSession(_root); }
+            try { DeleteOwnedSession(_root, _ownership); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             catch (JsonException) { }

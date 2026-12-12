@@ -9,8 +9,9 @@ public partial class MainWindow
 {
     private bool? _queuePreference;
     private bool? _lastQueueVisibility;
+    // The initial XAML layout has no queue. Keep separate splitter widths for the two layouts.
+    private GridLength _alternateArtworkWidth = new(250);
     private bool _showImportedBatch;
-    private double _queueWidth = 240;
     public static readonly DependencyProperty IsEditingMetadataProperty = DependencyProperty.Register(
         nameof(IsEditingMetadata), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
 
@@ -22,7 +23,7 @@ public partial class MainWindow
 
     private MovieJob? _rangeAnchor;
 
-    private bool QueueIsVisible => _showImportedBatch || (_queuePreference ?? _movieQueue.Count > 1);
+    private bool QueueIsVisible => _movieQueue.Count > 0 && (_showImportedBatch || (_queuePreference ?? _movieQueue.Count > 1));
     private bool UseBatchActions => _movieQueue.Count > 1 ||
         (_movieQueue.Count == 1 && !ReferenceEquals(_movieQueue[0], _activeJob));
 
@@ -34,17 +35,35 @@ public partial class MainWindow
         RefreshQueueUi();
     }
 
+    private void QueuePanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged || e.NewSize.Width <= 0) return;
+        var width = e.NewSize.Width;
+        QueueHeader.MinWidth = width;
+        // Below 232 DIPs the longest caption would crowd the wordmark.
+        // Let it grow to the right of the icon, keeping the icon over the sidebar.
+        var narrow = width < 232;
+        var inset = QueueToggleButton.Margin.Right;
+        QueueToggleButton.Margin = new Thickness(narrow ? width - inset - QueueToggleButton.MinWidth : 0, 0, inset, 0);
+        DockPanel.SetDock(QueueToggleCaption, narrow ? Dock.Right : Dock.Left);
+        QueueToggleCaption.Margin = narrow ? new Thickness(0, 0, 16, 0) : new Thickness(16, 0, 0, 0);
+    }
+
     private void UpdateQueueLayout()
     {
         var visible = QueueIsVisible;
+        // Adding the first movie can expose the toggle without opening the panel.
+        QueueToggleButton.Visibility = _movieQueue.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_lastQueueVisibility == visible) return;
-        if (_lastQueueVisibility == true) _queueWidth = Math.Clamp(QueueColumn.ActualWidth, 180, 400);
         QueueColumn.MinWidth = visible ? 180 : 0;
         QueueColumn.MaxWidth = visible ? 400 : 0;
-        QueueColumn.Width = new GridLength(visible ? _queueWidth : 0);
+        QueueColumn.Width = new GridLength(visible ? QueueHeader.MinWidth : 0);
         QueueSpacerColumn.Width = new GridLength(visible ? 8 : 0);
-        ArtworkColumn.Width = new GridLength(visible ? 250 : 300);
-        QueueToggleButton.SetResourceReference(BackgroundProperty, visible ? "SelectionBrush" : "ChromeBrush");
+        if (visible != _lastQueueVisibility.GetValueOrDefault())
+            (_alternateArtworkWidth, ArtworkColumn.Width) = (ArtworkColumn.Width, _alternateArtworkWidth);
+        QueueToggleCaption.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+        QueueToggleButton.SetResourceReference(BackgroundProperty, visible ? "SelectionBrush" : "QueueButtonBrush");
+        QueueToggleButton.SetResourceReference(ToolTipProperty, visible ? "Desk.CollapseQueue" : "Desk.ExpandQueue");
         _lastQueueVisibility = visible;
     }
 
@@ -59,9 +78,13 @@ public partial class MainWindow
     private void RefreshWorkspaceDetails()
     {
         var hasVideo = _activeJob.VideoPath is not null;
+        // The read-only title may fall back to the file name, but a missing
+        // title must stay empty when editing and when writing metadata.
+        TitleEditor.Tag = hasVideo ? _activeJob.FileName : null;
         EmptyDesk.Visibility = !hasVideo && !IsEditingMetadata &&
             string.IsNullOrEmpty(_activeJob.Metadata.Id) ? Visibility.Visible : Visibility.Collapsed;
         MetadataPanel.Visibility = EmptyDesk.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        ArtworkPanel.IsEnabled = !_busy && EmptyDesk.Visibility != Visibility.Visible;
         EditReviewButton.Visibility = IsEditingMetadata ? Visibility.Collapsed : Visibility.Visible;
         FinishEditButton.Visibility = IsEditingMetadata ? Visibility.Visible : Visibility.Collapsed;
         InputFileDetails.Visibility = hasVideo ? Visibility.Visible : Visibility.Collapsed;
@@ -71,6 +94,7 @@ public partial class MainWindow
 
     private void ToggleEditor_Click(object sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         IsEditingMetadata = !IsEditingMetadata;
         RefreshWorkspaceDetails();
         RefreshSourceBadges();
@@ -92,7 +116,8 @@ public partial class MainWindow
 
     private void SizeArtwork()
     {
-        if (ArtViewport is null || FanartCaption is null || ArtViewport.ActualWidth <= 0) return;
+        if (ArtViewport is null || FanartCaption is null || ArtworkPanel.Visibility != Visibility.Visible ||
+            ArtViewport.ActualWidth <= 0 || ArtViewport.ActualHeight <= 0) return;
         var width = ArtViewport.ActualWidth;
         var measure = new Size(width, double.PositiveInfinity);
         PosterRoleText.Measure(measure);

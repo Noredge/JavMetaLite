@@ -139,13 +139,13 @@ class ArtworkCacheTests(unittest.TestCase):
             legacy=parent/uuid.uuid4().hex; legacy.mkdir(); (legacy/'old-version-data').write_text('legacy remains')
             foreign=parent/'user-folder'; foreign.mkdir(); (foreign/'notes').write_text('foreign remains')
             external=self.base/'external'; external.mkdir(); external_file=external/'do-not-delete'; external_file.write_text('outside')
-            alias=parent/uuid.uuid4().hex; alias.symlink_to(external,target_is_directory=True)
+            alias=parent/uuid.uuid4().hex; harness.symlink_or_skip(alias, external, directory=True)
             unsafe=harness.Worker(self.base,executable=EXECUTABLE)
             try:
                 unsafe_root=Path(unsafe.initialized['cacheRoot'])
                 unsafe.proc.kill(); unsafe.proc.wait(timeout=5)
             finally: unsafe.close()
-            (unsafe_root/'outside-link').symlink_to(external_file)
+            harness.symlink_or_skip(unsafe_root/'outside-link', external_file)
             crashed=harness.Worker(self.base,executable=EXECUTABLE)
             try:
                 job,art,_=self.local_job(crashed,2)
@@ -186,15 +186,33 @@ class ArtworkCacheTests(unittest.TestCase):
         # A replaced cache path must fail closed without altering an external file.
         other, other_art, _ = self.local_job(worker, 41)
         response = self.preview(worker, other, other_art, 'before-replacement')['result']
-        target = Path(response['path']); target.unlink(); target.symlink_to(source)
-        expected = source.read_bytes()
-        rejected = self.preview(worker, other, other_art, 'after-replacement')
-        self.assertIn('error', rejected)
-        self.assertTrue(target.is_symlink()); self.assertEqual(expected, source.read_bytes())
+        with self.subTest(replacement='symlink'):
+            target = Path(response['path']); target.unlink(); harness.symlink_or_skip(target, source)
+            expected = source.read_bytes()
+            rejected = self.preview(worker, other, other_art, 'after-replacement')
+            self.assertIn('error', rejected)
+            self.assertTrue(target.is_symlink()); self.assertEqual(expected, source.read_bytes())
 
     def test_05_missing_generated_payload_is_rebuilt_without_losing_existing_leases(self):
         with harness.Worker(self.base, executable=EXECUTABLE) as worker:
             self.assert_missing_payload_rebuilt(worker)
+
+    def test_06_closing_a_worker_releases_its_cache_and_only_inactive_sessions_are_reclaimed(self):
+        with harness.Worker(self.base, executable=EXECUTABLE) as active:
+            root = Path(active.initialized['cacheRoot'])
+            with harness.Worker(self.base, executable=EXECUTABLE) as crashed:
+                orphan = Path(crashed.initialized['cacheRoot'])
+                crashed.proc.kill(); crashed.proc.wait(timeout=5)
+            self.assertTrue(orphan.is_dir())
+            with harness.Worker(self.base, executable=EXECUTABLE) as next_worker:
+                current = Path(next_worker.initialized['cacheRoot'])
+                self.assertFalse(orphan.exists())
+                self.assertTrue(root.is_dir())
+                cleanup = self.cache(next_worker)['startupCleanup']
+                self.assertEqual(1, cleanup['removedSessions'])
+                self.assertEqual(1, cleanup['activeSessions'])
+            self.assertFalse(current.exists())
+        self.assertFalse(root.exists())
 
 
 @unittest.skipUnless(HOST, 'Budget injection is confined to the separate fixed-response host')
@@ -205,6 +223,7 @@ class ArtworkBudgetTests(ArtworkCacheTests):
     test_03_release_before_download_result_cancels_without_late_publication = None
     test_04_only_inactive_owned_sessions_are_reclaimed_recovery_untouched = None
     test_05_missing_generated_payload_is_rebuilt_without_losing_existing_leases = None
+    test_06_closing_a_worker_releases_its_cache_and_only_inactive_sessions_are_reclaimed = None
 
     def host(self, limits, name):
         directory=self.base/name; directory.mkdir()

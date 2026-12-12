@@ -11,7 +11,9 @@ internal static class FileSharingRegressionTests
     public static IReadOnlyList<RegressionTestCase> All { get; } =
     [
         new("sharing", "仅共享冲突有限重试，取消与其它错误不重试", TestPolicy),
+        new("sharing", "A busy preview target is retried without accepting changed contents", TestPreviewLock),
         new("sharing", "单片及多分段提交遇短暂占用后成功", TestTransientCommit),
+        new("sharing", "In-place save restores artwork if a movie is replaced during publication", TestLateMovieReplacement),
         new("sharing", "新封套被占用后取消，等待释放并完整回滚", () => TestLateLock(false)),
         new("sharing", "新封套持续被占用，回滚失败保留旧备份", () => TestLateLock(true))
     ];
@@ -81,6 +83,33 @@ internal static class FileSharingRegressionTests
         AssertEx.FileExists(source);
     }
 
+    private static async Task TestPreviewLock()
+    {
+        foreach (var multipart in new[] { false, true })
+        foreach (var changed in new[] { false, true })
+        {
+            using var fixture = new Fixture(multipart);
+            Task<OrganizedSaveResult> pending;
+            using (var held = File.Open(fixture.Fanart, FileMode.Open, FileAccess.Write, FileShare.None))
+            {
+                pending = fixture.Organizer.ExecuteAsync(fixture.Plan, fixture.Metadata, true);
+                if (changed) held.WriteByte(9);
+            }
+            if (changed)
+            {
+                await AssertEx.ThrowsAsync<PreviewFileChangedException>(() => pending, "Changed target was accepted.");
+                AssertEx.True(File.ReadAllBytes(fixture.Fanart).SequenceEqual(new byte[] { 9, 2, 3 }), "Edit lost.");
+            }
+            else
+            {
+                await pending;
+                AssertEx.True(new FileInfo(fixture.Fanart).Length > 3, "Unchanged target was not replaced.");
+            }
+            fixture.AssertVideosUnchanged();
+            fixture.Workspace.AssertNoTemporaryArtifacts();
+        }
+    }
+
     private static async Task TestTransientCommit()
     {
         foreach (var multipart in new[] { false, true })
@@ -88,9 +117,9 @@ internal static class FileSharingRegressionTests
         {
             using var fixture = new Fixture(multipart);
             var reachedCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            FileStream? fileLock = lockStagedOutput ? null :
-                new FileStream(fixture.Fanart, FileMode.Open, FileAccess.Read, FileShare.None);
+            FileStream? fileLock = null;
             string? stagedSample = null;
+            string? stagedFanart = null;
             Task<OrganizedSaveResult>? execution = null;
             try
             {
@@ -104,6 +133,12 @@ internal static class FileSharingRegressionTests
                             stagedSample = Directory.EnumerateFiles(stage, "fanart1.jpg", SearchOption.AllDirectories).Single();
                             fileLock = new FileStream(stagedSample, FileMode.Open, FileAccess.Read, FileShare.None);
                         }
+                        else
+                        {
+                            var stage = Directory.EnumerateDirectories(fixture.SourceDirectory, ".JavMetaLite-*.tmp").Single();
+                            stagedFanart = Path.Combine(stage, Path.GetFileName(fixture.Fanart));
+                            fileLock = new FileStream(fixture.Fanart, FileMode.Open, FileAccess.Read, FileShare.None);
+                        }
                         reachedCommit.TrySetResult();
                     }));
                 await reachedCommit.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -113,6 +148,17 @@ internal static class FileSharingRegressionTests
                     AssertEx.True(ReadTestLog().Contains(
                         $"文件被占用，有限重试 operation=capture-ownership path={stagedSample} ", StringComparison.Ordinal),
                         "Staged output ownership was not captured through the sharing retry policy.");
+                else
+                {
+                    AssertEx.True(ReadTestLog().Contains($"operation=validate-output path={fixture.Fanart} "),
+                        "Target lock did not reach the post-hash retry boundary.");
+                    AssertEx.FileExists(stagedFanart!);
+                    var error = AssertEx.Throws<IOException>(() =>
+                    {
+                        using var writer = File.Open(stagedFanart!, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+                    }, "An external writer could change the verified image while its target was locked.");
+                    AssertEx.Equal(32, error.HResult & 0xffff);
+                }
             }
             finally { fileLock?.Dispose(); }
             var result = await execution!;
@@ -122,6 +168,30 @@ internal static class FileSharingRegressionTests
             foreach (var file in result.CommittedFiles)
                 AssertEx.Equal(AssertEx.Sha256(file.Path), file.Sha256, "Retried commit recorded incorrect ownership evidence.");
             fixture.AssertVideosUnchanged();
+            fixture.Workspace.AssertNoTemporaryArtifacts();
+        }
+    }
+
+    private static async Task TestLateMovieReplacement()
+    {
+        foreach (var multipart in new[] { false, true })
+        {
+            using var fixture = new Fixture(multipart);
+            var part = fixture.Plan.VideoTransfers.Last();
+            AssertEx.False(part.WillMove, "Expected an in-place save.");
+            var prior = part.SourcePath + ".original";
+            var progress = new InlineProgress<FileTransactionProgress>(update =>
+            {
+                if (update.Stage != FileTransactionStage.Completed) return;
+                File.Move(part.SourcePath, prior);
+                File.WriteAllBytes(part.SourcePath, [9, 9, 9, 9]);
+            });
+            await AssertEx.ThrowsAsync<PreviewFileChangedException>(() =>
+                fixture.Organizer.ExecuteAsync(fixture.Plan, fixture.Metadata, true, default, progress),
+                "Artwork was saved for a different movie.");
+            AssertEx.FileExists(prior);
+            AssertEx.True(File.ReadAllBytes(part.SourcePath).SequenceEqual(new byte[] { 9, 9, 9, 9 }), "Replacement lost.");
+            AssertEx.Equal(fixture.OldFanartHash, AssertEx.Sha256(fixture.Fanart));
             fixture.Workspace.AssertNoTemporaryArtifacts();
         }
     }
@@ -232,12 +302,11 @@ internal static class FileSharingRegressionTests
                 var path = Workspace.WriteFile((multipart ? "LCK-555/" : "") + name, [8, 6, 4, 2]);
                 _videos[path] = AssertEx.Sha256(path);
             }
+            // The overwrite must be authorized by the preview before simulating a commit-time lock.
+            Fanart = Workspace.WriteFile(multipart ? "LCK-555/fanart.jpg" : "LCK-555-fanart.jpg", [1, 2, 3]);
+            OldFanartHash = AssertEx.Sha256(Fanart);
             Plan = FileOrganizationService.BuildPlan(_videos.Keys, Metadata,
                 new SaveOptions(false, false, true, true, true, true), new OrganizationOptions(false, false));
-            Fanart = Path.Combine(Plan.TargetDirectory,
-                Plan.OutputNamingMode == OutputNamingMode.MovieFolder ? "fanart.jpg" : Plan.TargetBaseName + "-fanart.jpg");
-            File.WriteAllBytes(Fanart, [1, 2, 3]);
-            OldFanartHash = AssertEx.Sha256(Fanart);
             _http = new HttpClient(new StaticImageHandler(TestImageFactory.CreateJpeg()));
             _output = new OutputService(WindowsArtworkImageProcessor.Instance, _http);
             Organizer = new FileOrganizationService(_output);

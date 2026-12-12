@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$DotNet = "dotnet",
-    [string]$OutputDirectory = "artifacts/stability50",
+    [string]$OutputDirectory = "artifacts/stability",
     [ValidateRange(10, 2000)][int]$Count = 1000,
     [ValidateRange(1, 10)][int]$Rounds = 5
 )

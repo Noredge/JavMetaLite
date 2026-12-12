@@ -103,10 +103,14 @@ internal static partial class Program
         for (var index = 0; index < Math.Min(36, queue.Count); index++)
         {
             list.SelectedItem = queue[index];
-            await UntilStableAsync(() => !IsWindowBusy(window), "Queue preview did not settle.");
+            // Queue navigation intentionally leaves the editor responsive.
+            // The busy flag can be false before either image has been decoded.
+            await UntilStableAsync(() => NavigationSettled(window) && ReferenceEquals(FinalReviewField(window, "_activeJob"), queue[index]),
+                $"Queue preview {index} did not settle.");
             if (((Image)window.FindName("PosterImage")).Source is null ||
+                ((Image)window.FindName("FanartImage")).Source is null ||
                 ((TextBlock)window.FindName("FanartHintText")).Text != LocalizationService.Get("Artwork.Dimensions", 1600, 1000))
-                throw new InvalidOperationException("Queue preview has missing artwork or wrong dimensions.");
+                throw new InvalidOperationException($"Queue preview {index} has missing artwork or wrong dimensions.");
             maxCount = Math.Max(maxCount, cache.Count);
             maxBytes = Math.Max(maxBytes, cache.DecodedBytes);
             if (cache.Count > 12 || cache.DecodedBytes > 32 * 1024 * 1024)

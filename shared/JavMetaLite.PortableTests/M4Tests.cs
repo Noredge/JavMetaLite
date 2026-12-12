@@ -67,14 +67,13 @@ internal static partial class Program
 
     private static async Task LateVideoMutation()
     {
-        if (OperatingSystem.IsWindows()) return; // This exercises the enabled Unix verified-copy path.
         foreach (var multipart in new[] { false, true })
         {
             using var temp = new Temp();
             var first = temp.Write(multipart ? "incoming/DEMO-083-cd1.mp4" : "incoming/DEMO-083.mp4", "ORIGINAL FIRST");
             var paths = multipart ? new[] { first, temp.Write("incoming/DEMO-083-cd2.mp4", "ORIGINAL SECOND") } : [first];
             var metadata = new MovieMetadata { Id = "DEMO-083", Title = "Concurrent editor" };
-            var plan = FileOrganizationService.BuildPlan(paths, metadata, NfoOnly, new(true, true));
+            var plan = CopyFixture(FileOrganizationService.BuildPlan(paths, metadata, NfoOnly, new(true, true)));
             var changed = plan.VideoTransfers.Last();
             var original = File.ReadAllText(changed.SourcePath);
             var progress = new ImmediateProgress<FileTransactionProgress>(p =>
@@ -102,7 +101,7 @@ internal static partial class Program
         using var job = new MovieJob();
         await MovieJobLoader.LoadAsync(job, video, Images);
         job.Metadata.Title = "Intended edit";
-        var plan = FileOrganizationService.BuildPlan(video, job.Metadata, NfoOnly, new(true, true), job.CreateLocalSaveContext());
+        var plan = CopyFixture(FileOrganizationService.BuildPlan(video, job.Metadata, NfoOnly, new(true, true), job.CreateLocalSaveContext()));
         var changed = false;
         var progress = new ImmediateProgress<FileTransactionProgress>(p =>
         {
@@ -124,7 +123,7 @@ internal static partial class Program
         var nfo = temp.Write("incoming/movie.nfo", "<movie><title>Original metadata</title></movie>");
         using var job = new MovieJob();
         await MovieJobLoader.LoadAsync(job, paths, Images);
-        var plan = FileOrganizationService.BuildPlan(paths, job.Metadata, NfoOnly, new(true, true), job.CreateLocalSaveContext());
+        var plan = CopyFixture(FileOrganizationService.BuildPlan(paths, job.Metadata, NfoOnly, new(true, true), job.CreateLocalSaveContext()));
         using var token = new CancellationTokenSource();
         var observedCommittedVideos = false;
         var progress = new ImmediateProgress<FileTransactionProgress>(p =>
@@ -154,7 +153,7 @@ internal static partial class Program
                 job.ResetForVideo(video, $"DEMO-09{i}");
                 var organization = new OrganizationOptions(true, true);
                 job.InitializeSaveConfiguration(new(NfoOnly, organization));
-                return new PreparedMovieSave(job, FileOrganizationService.BuildPlan(video, job.Metadata, NfoOnly, organization), job.ReviewRevision, false);
+                return new PreparedMovieSave(job, CopyFixture(FileOrganizationService.BuildPlan(video, job.Metadata, NfoOnly, organization)), job.ReviewRevision, false);
             }).ToArray();
             using var output = new OutputService(Images);
             var service = new FileOrganizationService(output);

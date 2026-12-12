@@ -154,7 +154,7 @@ internal sealed partial class Workspace
                         if (skipped.Any(item => ExistingDiscoveryJob(item, currentJobs) is null))
                             throw new RpcError(-32010, "SOURCE_CHANGED", "An existing queue input changed during confirmation; discover inputs again.");
                         var admitted = new List<Entry>();
-                        var admittedIdentities = new HashSet<MacFileIdentity>();
+                        var admittedIdentities = new HashSet<NativeFileIdentity>();
                         foreach (var (item, entry) in staged)
                         {
                             // Also guard aliasing within the selected batch, without changing
@@ -164,7 +164,7 @@ internal sealed partial class Workspace
                             foreach (var stamp in item.Stamps!) admittedIdentities.Add(stamp.Identity);
                             admitted.Add(entry);
                         }
-                        EnsureSnapshotCapacity(additionalBytes: admitted.Sum(entry => (long)JsonSerializer.SerializeToUtf8Bytes(Snapshot(entry), JsonDefaults.Options).Length));
+                        EnsureSnapshotCapacity(additionalBytes: admitted.Sum(SnapshotSize));
                         foreach (var entry in admitted) _jobs.Add(entry.Id, entry);
                         if (admitted.Count > 0) QueueChanged();
                         foreach (var (_, entry) in staged.Where(x => !admitted.Contains(x.Entry))) entry.Job.Dispose();
@@ -218,7 +218,7 @@ internal sealed partial class Workspace
     private DiscoveryQueueLookup DiscoveryQueueIndex()
     {
         var paths = new Dictionary<string, Entry>(FileSystemPathSemantics.PathComparer);
-        var identities = new Dictionary<MacFileIdentity, Entry>();
+        var identities = new Dictionary<NativeFileIdentity, Entry>();
         foreach (var entry in _jobs.Values)
         foreach (var path in entry.Job.VideoPaths)
         {
@@ -226,7 +226,7 @@ internal sealed partial class Workspace
             try
             {
                 FileSystemPathSemantics.ValidateCanonicalPath(path);
-                if (MacFileIdentity.TryRead(path, out var identity, out _)) identities.TryAdd(identity, entry);
+                if (NativeFileIdentity.TryRead(path, out var identity, out _)) identities.TryAdd(identity, entry);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
@@ -247,7 +247,7 @@ internal sealed partial class Workspace
                 try
                 {
                     FileSystemPathSemantics.ValidateCanonicalPath(path);
-                    if (MacFileIdentity.TryRead(path, out var identity, out _) && identity == stamp.Identity) return candidate;
+                    if (NativeFileIdentity.TryRead(path, out var identity, out _) && identity == stamp.Identity) return candidate;
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
             }
@@ -262,7 +262,7 @@ internal sealed partial class Workspace
         FileSystemPathSemantics.ValidateCanonicalPath(path);
         var before = new FileInfo(path);
         if (!before.Exists) throw new FileNotFoundException("Discovered video is unavailable.", path);
-        if (!MacFileIdentity.TryRead(path, out var identity, out var error))
+        if (!NativeFileIdentity.TryRead(path, out var identity, out var error))
         {
             if (error is not null) throw error;
             throw new RpcError(-32010, "IDENTITY_UNAVAILABLE", "File identity cannot be verified on this platform.");
@@ -292,8 +292,8 @@ internal sealed partial class Workspace
         }
     }
 
-    private sealed record DiscoveryStamp(string Path, MacFileIdentity Identity, long Length, long Created, long Modified);
-    private sealed record DiscoveryQueueLookup(Dictionary<string, Entry> Paths, Dictionary<MacFileIdentity, Entry> Identities);
+    private sealed record DiscoveryStamp(string Path, NativeFileIdentity Identity, long Length, long Created, long Modified);
+    private sealed record DiscoveryQueueLookup(Dictionary<string, Entry> Paths, Dictionary<NativeFileIdentity, Entry> Identities);
     private sealed record DiscoveryItem(string Id, MovieFileSet FileSet, string MovieId, DiscoveryStamp[]? Stamps, string? UnavailableReason);
     private sealed record Discovery(string Id, string OperationId, DateTimeOffset ExpiresAt, DiscoveryItem[] Items,
         MovieFileDiscoveryDiagnostic[] Diagnostics, int IgnoredFileCount, int SkippedDirectoryCount);

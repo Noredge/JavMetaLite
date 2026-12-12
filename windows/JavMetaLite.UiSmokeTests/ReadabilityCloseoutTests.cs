@@ -24,6 +24,7 @@ internal static partial class Program
         var language = (ComboBox)window.FindName("LanguageComboBox");
         try
         {
+            LoadLayoutMovie(window);
             foreach (var code in new[] { "zh-Hans", "zh-Hant", "en", "ja" })
             {
                 language.SelectedItem = language.Items.OfType<ComboBoxItem>().Single(item => item.Tag?.ToString() == code);

@@ -31,9 +31,14 @@ def run_suites(suites, log_dir, jobs=2, environment=None, timeout=600, profile='
         # paths. A checkout nested inside the log path can exceed macOS PATH_MAX.
         short_root = '/tmp' if os.name == 'posix' else None
         with tempfile.TemporaryDirectory(prefix='jml-' + name + '-', dir=short_root) as temp:
-            env = {**base_env, 'TMPDIR': temp, 'JAVMETALITE_TEST_PROFILE': profile,
+            env = {**base_env, 'TMPDIR': temp, 'PYTHONUTF8': '1', 'JAVMETALITE_TEST_PROFILE': profile,
                    'JAVMETALITE_TEST_TIMINGS': str(log_dir / (name + '.timings.json'))}
-            with log.open('w') as stream:
+            if os.name == 'nt':
+                # Windows can supply a different spelling of the same directory
+                # in TEMP. Keep Python and the Worker on one exact, isolated path.
+                folder = str(Path(temp).resolve(strict=True))
+                env.update(TMPDIR=folder, TEMP=folder, TMP=folder)
+            with log.open('w', encoding='utf-8') as stream:
                 try:
                     child = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT,
                                              env=env, start_new_session=True)
@@ -42,7 +47,17 @@ def run_suites(suites, log_dir, jobs=2, environment=None, timeout=600, profile='
                     except subprocess.TimeoutExpired:
                         # The Python driver can own Worker children. Kill the entire
                         # disposable suite group rather than leaving orphan engines.
-                        os.killpg(child.pid, signal.SIGKILL)
+                        if os.name == 'nt':
+                            # Only the timed-out driver spawned above and its own Worker children.
+                            taskkill = Path(os.environ['SystemRoot']) / 'System32' / 'taskkill.exe'
+                            stopped = subprocess.run([taskkill, '/PID', str(child.pid), '/T', '/F'],
+                                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            if stopped.returncode and child.poll() is None:
+                                child.kill()
+                                child.wait()
+                                raise OSError(f'Could not confirm termination of the timed-out Worker tree (exit {stopped.returncode}).')
+                        else:
+                            os.killpg(child.pid, signal.SIGKILL)
                         child.wait()
                         stream.write(f'Suite exceeded {timeout} seconds; process group terminated.\n')
                         code = 124
@@ -52,7 +67,7 @@ def run_suites(suites, log_dir, jobs=2, environment=None, timeout=600, profile='
         row = {'suite': name, 'exitCode': code, 'seconds': round(time.monotonic() - began, 3),
                'log': str(log)}
         print(f'SUITE END {name} exit={code} seconds={row["seconds"]}', flush=True)
-        content = log.read_text(errors='replace')
+        content = log.read_text(encoding='utf-8', errors='replace')
         print(content if code else '\n'.join(content.splitlines()[-8:]), flush=True)
         return row
 

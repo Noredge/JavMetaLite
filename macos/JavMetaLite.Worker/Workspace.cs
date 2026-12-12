@@ -85,7 +85,20 @@ internal sealed partial class Workspace : IAsyncDisposable
                 throw new RpcError(-32010, "JOB_BUSY", "Wait for transaction recovery verification to finish.");
         switch (method)
         {
-            case "workspace.getSnapshot": lock (_gate) { PruneDiscoveries(); PruneRetainedState(); return new { protocolVersion = 1, jobs = _jobs.Values.Select(Snapshot).ToArray(), activeOperations = _operations.Values.Where(x => x.Status == "running").Select(OperationSnapshot).ToArray(), recoveryWarnings = _recoveryWarnings.ToArray(), activeTrash = TrashSnapshot(), retention = RetentionSnapshot(), artworkCache = _artworkCache.Snapshot() }; }
+            case "workspace.getSnapshot":
+                lock (_gate)
+                {
+                    PruneDiscoveries();
+                    PruneRetainedState();
+                    RefreshRecoveryWarnings(onlyObserved: true);
+                    return new
+                    {
+                        protocolVersion = 1, jobs = _jobs.Values.Select(Snapshot).ToArray(),
+                        activeOperations = _operations.Values.Where(x => x.Status == "running").Select(OperationSnapshot).ToArray(),
+                        recoveryWarnings = _recoveryWarnings.ToArray(), activeTrash = TrashSnapshot(),
+                        retention = RetentionSnapshot(), artworkCache = _artworkCache.Snapshot()
+                    };
+                }
             case "workspace.importInputs": return Import(p);
             case "recovery.list": return ListRecovery(p);
             case "recovery.verify": return VerifyRecovery(p);
@@ -156,42 +169,98 @@ internal sealed partial class Workspace : IAsyncDisposable
         {
             try
             {
-            Progress(op, "discovering");
-            var discovery = await _inputDiscovery(paths, recursive, op.Cancellation.Token);
-            var warnings = discovery.Diagnostics.Select(x => $"{x.Path}: {x.Message}").ToList();
-            var imported = new List<string>();
-            var duplicates = new List<string>();
-            foreach (var fileSet in discovery.MovieFileSets)
-            {
-                op.Cancellation.Token.ThrowIfCancellationRequested();
-                lock (_gate)
-                {
-                    var existing = _jobs.Values.FirstOrDefault(e => e.Job.VideoPaths.Any(path => fileSet.VideoPaths.Any(candidate => SameInput(path, candidate))));
-                    if (existing is not null) { duplicates.Add(existing.Id); continue; }
-                }
-                Entry? entry = null;
-                try
-                {
-                    entry = await LoadDiscoveredEntry(fileSet, op.Cancellation.Token);
-                    lock (_gate)
-                    {
-                        var duplicate = _jobs.Values.FirstOrDefault(e => e.Job.VideoPaths.Any(path => fileSet.VideoPaths.Any(candidate => SameInput(path, candidate))));
-                        if (duplicate is not null) { duplicates.Add(duplicate.Id); entry.Job.Dispose(); continue; }
-                        if (_saveActive) throw new RpcError(-32010, "JOB_BUSY", "A save is active; reimport after it safely stops.");
-                        EnsureSnapshotCapacity(entry);
-                        _jobs.Add(entry.Id, entry); QueueChanged(); imported.Add(entry.Id);
-                    }
-                    Progress(op, "loadingLocal", new { discovered = imported.Count });
-                }
-                catch (OperationCanceledException) { entry?.Job.Dispose(); throw; }
-                catch (Exception error) { entry?.Job.Dispose(); warnings.Add($"{fileSet.PrimaryPath}: {error.Message}"); }
-            }
-            return new { importedJobIds = imported, duplicateJobIds = duplicates, warnings,
-                diagnostics = discovery.Diagnostics.Select(x => new { path = x.Path, message = x.Message, kind = x.Kind.ToString() }).ToArray(),
-                ignoredFileCount = discovery.IgnoredFileCount, skippedDirectoryCount = discovery.SkippedDirectoryCount };
+                Progress(op, "discovering");
+                var discovery = await _inputDiscovery(paths, recursive, op.Cancellation.Token);
+                var warnings = discovery.Diagnostics.Select(x => $"{x.Path}: {x.Message}").ToList();
+                var imported = new List<string>();
+                var duplicates = new List<string>();
+                foreach (var group in discovery.MovieFileSets.Chunk(64))
+                    await ImportBatchAsync(group, op, imported, duplicates, warnings);
+                return new { importedJobIds = imported, duplicateJobIds = duplicates, warnings,
+                    diagnostics = discovery.Diagnostics.Select(x => new { path = x.Path, message = x.Message, kind = x.Kind.ToString() }).ToArray(),
+                    ignoredFileCount = discovery.IgnoredFileCount, skippedDirectoryCount = discovery.SkippedDirectoryCount };
             }
             finally { lock (_gate) _importsActive--; }
         });
+    }
+
+    // Direct import permits partial success. Each unpublished group shares a
+    // directory inventory. A stale inventory can never publish that group's jobs.
+    private async Task ImportBatchAsync(MovieFileSet[] group, Operation op, List<string> imported,
+        List<string> duplicates, List<string> warnings)
+    {
+        var token = op.Cancellation.Token;
+        var inventory = new LocalSidecarInventoryScope((directory, cancellation) =>
+            _afterSidecarInventoryCaptured?.Invoke("importInputs", directory, cancellation));
+        Dictionary<string, string> owners;
+        lock (_gate) owners = IndexInputs(token);
+        var staged = new List<Entry>();
+        var admitted = new HashSet<Entry>();
+        try
+        {
+            foreach (var set in group)
+            {
+                token.ThrowIfCancellationRequested();
+                if (Duplicate(set.VideoPaths.Select(CanonicalInput)) is { } existing) { duplicates.Add(existing); continue; }
+                try { staged.Add(await LoadDiscoveredEntry(set, token, inventory)); }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception error) { warnings.Add($"{set.PrimaryPath}: {error.Message}"); }
+            }
+            if (staged.Count == 0) return;
+            inventory.ValidateReusedDirectories(token);
+            lock (_gate)
+            {
+                token.ThrowIfCancellationRequested();
+                if (_saveActive) throw new RpcError(-32010, "JOB_BUSY", "A save is active; reimport after it safely stops.");
+                // Concurrent imports and edits can have changed both the input
+                // set and the response budget. Recompute both under the same lock.
+                owners = IndexInputs(token);
+                var remaining = RemainingSnapshotBytes();
+                foreach (var entry in staged)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var paths = entry.Job.VideoPaths.Select(CanonicalInput).ToArray();
+                    if (Duplicate(paths) is { } id) { duplicates.Add(id); continue; }
+                    var size = SnapshotSize(entry);
+                    if (size > remaining)
+                    {
+                        warnings.Add($"{entry.Job.VideoPath}: {SnapshotCapacityError().Message}");
+                        continue;
+                    }
+                    remaining -= size;
+                    foreach (var path in paths) owners[path] = entry.Id;
+                    _jobs.Add(entry.Id, entry);
+                    admitted.Add(entry);
+                    QueueChanged();
+                    imported.Add(entry.Id);
+                    Progress(op, "loadingLocal", new { discovered = imported.Count });
+                }
+            }
+        }
+        catch (SidecarInventoryChangedException error)
+        {
+            warnings.Add($"{group[0].PrimaryPath} ({staged.Count}): {error.Message}");
+        }
+        finally
+        {
+            foreach (var entry in staged)
+                if (!admitted.Contains(entry)) entry.Job.Dispose();
+        }
+
+        string? Duplicate(IEnumerable<string> canonicalPaths) =>
+            canonicalPaths.Select(path => owners.GetValueOrDefault(path)).FirstOrDefault(id => id is not null);
+    }
+
+    private Dictionary<string, string> IndexInputs(CancellationToken token)
+    {
+        var owners = new Dictionary<string, string>(FileSystemPathSemantics.PathComparer);
+        foreach (var entry in _jobs.Values)
+        {
+            token.ThrowIfCancellationRequested();
+            foreach (var path in entry.Job.VideoPaths)
+                owners.TryAdd(CanonicalInput(path), entry.Id);
+        }
+        return owners;
     }
 
     private async Task<Entry> LoadDiscoveredEntry(MovieFileSet fileSet, CancellationToken token, LocalSidecarInventoryScope? inventory = null)
@@ -342,15 +411,14 @@ internal sealed partial class Workspace : IAsyncDisposable
     // This is a capacity rejection, never a truncation or silent loss of imported metadata.
     private void EnsureSnapshotCapacity(Entry? addition = null, long additionalBytes = 0)
     {
-        const long maximumSnapshotBytes = 7L * 1024 * 1024;
-        long bytes = additionalBytes + 64 * 1024;
-        foreach (var entry in _jobs.Values.Concat(addition is null ? [] : new[] { addition }))
-        {
-            bytes += JsonSerializer.SerializeToUtf8Bytes(Snapshot(entry), JsonDefaults.Options).Length;
-            if (bytes > maximumSnapshotBytes)
-                throw new RpcError(-32010, "WORKSPACE_CAPACITY", "The workspace metadata exceeds the safe response limit. Remove completed jobs or use smaller metadata values.");
-        }
+        if (additionalBytes + (addition is null ? 0 : SnapshotSize(addition)) > RemainingSnapshotBytes())
+            throw SnapshotCapacityError();
     }
+
+    private long SnapshotSize(Entry entry) => JsonSerializer.SerializeToUtf8Bytes(Snapshot(entry), JsonDefaults.Options).LongLength;
+    private long RemainingSnapshotBytes() => 7L * 1024 * 1024 - 64 * 1024 - _jobs.Values.Sum(SnapshotSize);
+    private static RpcError SnapshotCapacityError() => new(-32010, "WORKSPACE_CAPACITY",
+        "The workspace metadata exceeds the safe response limit. Remove completed jobs or use smaller metadata values.");
 
     private object RemoveJobs(JsonElement p)
     {

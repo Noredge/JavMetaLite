@@ -22,11 +22,52 @@ class DocumentTests(unittest.TestCase):
             root = Path(tmp)
             subprocess.run(['git', 'init', '-q', tmp], check=True)
             (root / '中文.txt').write_text('fixture')
-            (root / 'README.md').write_text('[ok](%E4%B8%AD%E6%96%87.txt) [bad](missing.md) [remote](https://example.invalid)')
+            (root / 'README.md').write_text('[ok](%E4%B8%AD%E6%96%87.txt) [中文](中文.txt) '
+                                           '[bad](missing.md) [remote](https://example.invalid)', encoding='utf-8')
             subprocess.run(['git', 'add', '.'], cwd=root, check=True)
             count, failures = check(root)
-            self.assertEqual(2, count);self.assertEqual(1, len(failures))
+            self.assertEqual(3, count)
+            self.assertEqual(1, len(failures))
             self.assertIn('missing.md', failures[0])
+
+    def test_markdown_fragments_must_still_point_to_a_heading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(['git', 'init', '-q', tmp], check=True)
+            (root / 'README.md').write_text(
+                '# Introduction\n[ok](#introduction) [old](gallery.md#windows-120) '
+                '[current](gallery.md#windows-140-source-build) [local](#removed) '
+                '[中文](gallery.md#%E6%88%AA%E5%9B%BE) [repeat](gallery.md#details-1)\n', encoding='utf-8')
+            (root / 'gallery.md').write_text(
+                '## Windows 1.4.0 (source build)\n## 截图\n### Details\n### Details\n'
+                '```text\n## Windows 1.2.0\n```\n', encoding='utf-8')
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            count, failures = check(root)
+            self.assertEqual((6, 2), (count, len(failures)))
+            for fragment in ('#windows-120', '#removed'):
+                self.assertIn(fragment, '\n'.join(failures))
+
+    def test_screenshot_links_must_be_tracked_case_correct_and_listed_in_the_gallery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(['git', 'init', '-q', tmp], check=True)
+            images = root / 'docs/images'
+            images.mkdir(parents=True)
+            for name in ('current.png', 'retired.png'):
+                (images / name).write_bytes(b'fixture')
+            (root / 'docs/SCREENSHOTS.md').write_text('![ok](images/current.png)')
+            readme = root / 'README.md'
+            readme.write_text('<img src="docs/images/Current.png"> [new](docs/images/untracked.png)')
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            (images / 'untracked.png').write_bytes(b'local only')
+            count, failures = check(root)
+            self.assertEqual((3, 3), (count, len(failures)))
+            for name in ('Current.png', 'untracked.png', 'retired.png'):
+                self.assertIn(name, '\n'.join(failures))
+            readme.write_text('<img src="docs/images/current.png"> [folder](docs/images/)')
+            (images / 'retired.png').unlink()
+            subprocess.run(['git', 'add', '-u'], cwd=root, check=True)
+            self.assertEqual((3, []), check(root))
 
 
 class RunnerTests(unittest.TestCase):
@@ -95,11 +136,18 @@ class RunnerTests(unittest.TestCase):
 
     def test_failure_preserves_other_results_logs_and_isolated_temp_roots(self):
         with tempfile.TemporaryDirectory() as tmp:
-            code = "import os,pathlib,sys; print(os.environ['TMPDIR']); pathlib.Path(os.environ['TMPDIR'],'fixture').write_text('safe'); sys.exit(int(sys.argv[1]))"
+            code = """import os, pathlib, sys
+root = pathlib.Path(os.environ['TMPDIR'])
+if os.name == 'nt':
+    assert all(os.environ[key] == str(root.resolve(strict=True)) for key in ('TMPDIR', 'TEMP', 'TMP'))
+print(root)
+(root / 'fixture').write_text('safe')
+sys.exit(int(sys.argv[1]))
+"""
             suites = [(name, [sys.executable, '-c', code, status]) for name, status in [('one', '1'), ('two', '0'), ('three', '0')]]
             report = runner.run_suites(suites, tmp, jobs=2)
             self.assertEqual([1, 0, 0], [x['exitCode'] for x in report['suites']])
-            roots = [Path(tmp, name + '.log').read_text().strip() for name, _ in suites]
+            roots = [Path(tmp, name + '.log').read_text(encoding='utf-8').strip() for name, _ in suites]
             self.assertEqual(3, len(set(roots)))
             self.assertTrue(all(not Path(name).exists() for name in roots))
             self.assertEqual(3, len(json.loads(Path(tmp, 'worker-suites.json').read_text())['suites']))
@@ -109,7 +157,7 @@ class RunnerTests(unittest.TestCase):
             report = runner.run_suites([('stalled', [sys.executable, '-c', 'import time; time.sleep(30)'])],
                                        tmp, timeout=.1)
             self.assertEqual(124, report['suites'][0]['exitCode'])
-            self.assertIn('process group terminated', Path(tmp, 'stalled.log').read_text())
+            self.assertIn('process group terminated', Path(tmp, 'stalled.log').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

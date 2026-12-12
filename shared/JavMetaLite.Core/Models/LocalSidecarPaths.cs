@@ -7,6 +7,7 @@ public sealed record LocalSidecarPaths(
     string? FanartPath)
 {
     public IReadOnlyList<string> ExtrafanartPaths { get; init; } = [];
+    internal bool HasSharedStills { get; init; }
 
     public bool HasNfo => !string.IsNullOrWhiteSpace(NfoPath);
 

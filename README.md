@@ -7,9 +7,7 @@
 [![Windows CI](https://github.com/Noredge/JavMetaLite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Noredge/JavMetaLite/actions/workflows/ci.yml)
 [![macOS CI](https://github.com/Noredge/JavMetaLite/actions/workflows/macos.yml/badge.svg?branch=main)](https://github.com/Noredge/JavMetaLite/actions/workflows/macos.yml)
 
-> Windows **1.3.0** · macOS **1.1.0**.
-
-A Windows and macOS app for reviewing and organizing local movie metadata, individually or in batches, with Jellyfin-compatible output.
+Review movie details and artwork side by side, then save Jellyfin-compatible NFO files, posters and stills. JavMetaLite runs on Windows and macOS and works with a single video or a queue of movies.
 
 ## Download
 
@@ -18,12 +16,18 @@ A Windows and macOS app for reviewing and organizing local movie metadata, indiv
 | Windows **1.3.0** | Windows 10/11 x64 | [Portable ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.3.0/JavMetaLite-v1.3.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.3.0) |
 | macOS **1.1.0** | Apple Silicon · macOS 15+ | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.1.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) |
 
-Windows needs WebView2 for the embedded browser. The macOS package is ad-hoc signed and not notarized; see the [first-launch guide](macos/README.md#first-launch). Intel is unverified.
+Windows uses WebView2 for its embedded browser. The macOS package is ad-hoc signed and has not been notarized. See the [first-launch guide](macos/README.md#first-launch). Intel Macs are untested.
 
-On Windows, drop files and folders together and choose which recognized movies to import. Review the poster, full cover and metadata side by side. Hide the queue when you need more room.
+## Screenshots
 
-![Windows 1.3.0 queue, poster, full cover and movie details](docs/images/windows-1.3.0-workspace.en.png)<br>
-<sub>Windows 1.3.0</sub>
+**Windows 1.4.0** is available to build from source. The download above is the published version.
+
+Press `Ctrl+F` to find a movie by ID, title or filename. Filtering keeps hidden movies checked. Use **Check visible only** to limit a batch to the results you see.
+
+The [save preview](docs/images/windows-1.4.0-save.en.png) shows the destination, files to replace and transfer size. Cross-drive moves use full SHA-256 verification by default.
+
+![Queue, cover art and movie details in Windows 1.4.0](docs/images/windows-1.4.0-workspace.en.png)<br>
+<sub>Windows 1.4.0 · Source build</sub>
 
 ![macOS 1.1.0 movie review and save settings](docs/images/macos-1.1.0-workspace.en.png)<br>
 <sub>macOS 1.1.0</sub>

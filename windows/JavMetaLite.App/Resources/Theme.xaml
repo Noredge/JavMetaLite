@@ -61,8 +61,8 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6" />
-                        <Border x:Name="InteractionOverlay" Background="Transparent" CornerRadius="6" />
+                                CornerRadius="8" />
+                        <Border x:Name="InteractionOverlay" Background="Transparent" CornerRadius="8" />
                         <ContentPresenter Margin="{TemplateBinding Padding}"
                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
@@ -70,14 +70,16 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="InteractionOverlay" Property="Background" Value="#16FFFFFF" />
+                            <Setter TargetName="InteractionOverlay" Property="Background" Value="{DynamicResource TabBrush}" />
+                            <Setter TargetName="InteractionOverlay" Property="Opacity" Value="0.10" />
                             <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="InteractionOverlay" Property="Background" Value="#24000000" />
+                            <Setter TargetName="InteractionOverlay" Property="Opacity" Value="1" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                            <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
                             <Setter TargetName="ButtonBorder" Property="BorderThickness" Value="2" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
@@ -125,9 +127,9 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="6">
+                            CornerRadius="8">
+                        <!-- TextBox already applies Padding to PART_ContentHost. -->
                         <ScrollViewer x:Name="PART_ContentHost"
-                                      Margin="{TemplateBinding Padding}"
                                       HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
                                       VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}" />
                     </Border>
@@ -136,7 +138,7 @@
                             <Setter TargetName="InputBorder" Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="InputBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="InputBorder" Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.5" />
@@ -145,6 +147,39 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <DataTemplate x:Key="SaveChangeBadge">
+        <Border x:Name="Surface" Background="{DynamicResource SoftAccentBrush}" CornerRadius="6"
+                Padding="8,4" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,0,10,0">
+            <TextBlock x:Name="Caption" Text="{Binding Action}" Foreground="{DynamicResource AccentTextBrush}"
+                       FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Tone}" Value="Muted">
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverBrush}" />
+                <Setter TargetName="Caption" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tone}" Value="Warning">
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource WarningFillBrush}" />
+                <Setter TargetName="Caption" Property="Foreground" Value="{DynamicResource BatchSourceWarningBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tone}" Value="Error">
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ErrorFillBrush}" />
+                <Setter TargetName="Caption" Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <Style x:Key="PreviewPath" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="IsReadOnly" Value="True" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
     <Style TargetType="CheckBox">
@@ -429,7 +464,7 @@
                                     Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}"
-                                    CornerRadius="6">
+                                    CornerRadius="8">
                                 <Grid>
                                     <ContentPresenter Margin="{TemplateBinding Padding}"
                                                       VerticalAlignment="Center"

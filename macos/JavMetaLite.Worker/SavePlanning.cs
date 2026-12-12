@@ -119,7 +119,7 @@ internal sealed partial class Workspace
     private static PreviewEntry CapturePreviewEntry(Entry entry, bool selected) => new(entry,
         entry.Job.ReviewRevision, entry.Job.VideoPaths.ToArray(), entry.Job.CreateLocalSaveContext() with
         { LocalExtrafanartPaths = entry.Job.LocalExtrafanartPaths.ToArray() }, selected
-            ? JsonSerializer.Deserialize<MovieMetadata>(JsonSerializer.SerializeToUtf8Bytes(entry.Job.Metadata, JsonDefaults.Options), JsonDefaults.Options)!
+            ? entry.Job.Metadata.Copy()
             : null);
 
     private async Task<PreviewItem[]> PreparePreviewItemsAsync(PreviewEntry[] selected, PreviewEntry[] all,
@@ -140,8 +140,7 @@ internal sealed partial class Workspace
             if (captured.Metadata is not null)
                 ValidateArtworkPermissions(captured.Metadata.ScreenshotUrls.Concat(captured.Context.SelectedArtwork?.Urls ?? []), inputs[captured]);
         }
-        var protectedItems = all.Where(captured => !selected.Contains(captured))
-            .Select(captured => ProtectedPreviewItem(captured, config, inputs[captured])).ToList();
+        var protectedInputs = all.ToDictionary(captured => captured.Entry.Job, captured => inputs[captured]);
         token.ThrowIfCancellationRequested();
         // The workbench offers artwork by default. A movie with no registered cover can still save its NFO.
         SaveOptions Outputs(PreviewEntry entry) => availableArtworkOnly && entry.Context.SelectedArtwork is null &&
@@ -150,11 +149,11 @@ internal sealed partial class Workspace
                 ? config.SaveOptions with { DownloadPoster = false, DownloadFanart = false } : config.SaveOptions;
         var items = confirmedParts
             ? new[] { CreatePreviewItem(selected[0], selected, FileOrganizationService.BuildConfirmedMultipartPlan(
-                selected.Select(e => e.VideoPaths.Single()), selected[0].Metadata!, Outputs(selected[0]), config.OrganizationOptions, selected[0].Context)) }
+                selected.Select(e => e.VideoPaths.Single()), selected[0].Metadata!, Outputs(selected[0]), config.OrganizationOptions, selected[0].Context, token)) }
             : selected.Select(e =>
             {
                 token.ThrowIfCancellationRequested();
-                return CreatePreviewItem(e, [e], FileOrganizationService.BuildPlan(e.VideoPaths, e.Metadata!, Outputs(e), config.OrganizationOptions, e.Context));
+                return CreatePreviewItem(e, [e], FileOrganizationService.BuildPlan(e.VideoPaths, e.Metadata!, Outputs(e), config.OrganizationOptions, e.Context, token));
             }).ToArray();
         if (confirmedParts)
         {
@@ -162,12 +161,13 @@ internal sealed partial class Workspace
             foreach (var secondary in selected.Skip(1))
             {
                 var preserved = inputs[secondary].Where(path => !secondary.VideoPaths.Contains(path) && !primaryInputs.Contains(path)).ToArray();
-                protectedItems.Add(ProtectedPreviewItem(secondary, config, preserved));
+                protectedInputs[secondary.Entry.Job] = preserved;
                 items[0].ExtraKeptPaths.AddRange(preserved);
                 if (preserved.Length > 0) items[0].Warnings.Add("Unique secondary sidecars remain at their original paths; only the first movie's reviewed metadata is used.");
             }
         }
-        var conflicts = BatchSavePathConflicts.Find(items.Select(i => new BatchSavePlanItem(i.Entry.Job, i.Plan, i.Revision)).ToArray(), protectedItems);
+        var conflicts = BatchSavePathConflicts.Find(items.Select(i => new BatchSavePlanItem(i.Entry.Job, i.Plan, i.Revision)).ToArray(),
+            inputs: protectedInputs);
         foreach (var item in items)
         {
             token.ThrowIfCancellationRequested();
@@ -208,13 +208,6 @@ internal sealed partial class Workspace
         return items;
     }
 
-    private static BatchSavePlanItem ProtectedPreviewItem(PreviewEntry captured, MovieSaveConfiguration config, IEnumerable<string> paths)
-    {
-        var primary = captured.VideoPaths[0];
-        var plan = new SavePlan(primary, primary, Path.GetDirectoryName(primary)!, Path.GetFileNameWithoutExtension(primary), config.SaveOptions, config.OrganizationOptions,
-            paths.Select(path => new PlannedFileChange(PlannedChangeKind.KeepFile, "Protect queued input", path, path)).ToArray(), [], []) { VideoTransfers = [] };
-        return new(captured.Entry.Job, plan, captured.Revision);
-    }
     private sealed record PreviewEntry(Entry Entry, long Revision, string[] VideoPaths, LocalSaveContext Context, MovieMetadata? Metadata);
 
     private Entry[] RequestedEntries(JsonElement p, bool requireRevisions)
@@ -261,7 +254,7 @@ internal sealed partial class Workspace
         item.Blockers.AddRange(plan.BlockingConflicts);
         if (plan.OverwriteConflicts.Count > 0 && !plan.SaveOptions.OverwriteExisting) item.Blockers.Add("Existing sidecar replacement requires explicit confirmation.");
         item.Warnings.AddRange(plan.OverwriteConflicts);
-        if (plan.VideoWillMove) item.Warnings.Add("Videos will be copied with full SHA-256 verification, committed, then originals retired. Real device-loss scenarios require separate validation.");
+        if (plan.RequiresVerifiedVideoCopy) item.Warnings.Add("Videos will be copied with full SHA-256 verification, committed, then originals retired. Real device-loss scenarios require separate validation.");
         if (!plan.SaveOptions.WriteNfo) item.Warnings.Add("NFO output is disabled; edited metadata will not be written.");
         return item;
     }

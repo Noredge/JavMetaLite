@@ -22,12 +22,13 @@ internal static partial class Program
     // Reuses the real WPF event/loader paths, with synthetic files and no live network requests.
     private static int RunPerformance(string[] args)
     {
-        if (args.Length < 2) throw new ArgumentException("--performance output.json [100,500,1000] [repetitions]");
+        if (args.Length < 2) throw new ArgumentException("--performance output.json [100,500,1000] [repetitions] [search|flat]");
         var output = Path.GetFullPath(args[1]);
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         var sizes = (args.ElementAtOrDefault(2) ?? "100,500,1000").Split(',').Select(int.Parse).ToArray();
         var repetitions = int.Parse(args.ElementAtOrDefault(3) ?? "3");
         var searchOnly = args.ElementAtOrDefault(4) == "search";
+        var flat = args.ElementAtOrDefault(4) == "flat";
         if (sizes.Any(n => n < 1 || n > 2000) || repetitions is < 1 or > 10)
             throw new ArgumentException("Sizes must be 1..2000; repetitions 1..10.");
         var root = Path.Combine(Path.GetDirectoryName(output)!, "synthetic-fixtures");
@@ -48,10 +49,10 @@ internal static partial class Program
         {
             foreach (var count in sizes)
             {
-                foreach (var artwork in searchOnly ? new[] { false } : new[] { false, true })
+                foreach (var artwork in searchOnly || flat ? new[] { false } : new[] { false, true })
                 {
                     // Fixture creation is intentionally outside measured intervals. Files stay for reuse.
-                    var paths = searchOnly ? [] : await Task.Run(() => CreatePerformanceFixtures(root, count, artwork));
+                    var paths = searchOnly ? [] : await Task.Run(() => CreatePerformanceFixtures(root, count, artwork, flat));
                     for (var iteration = 1; iteration <= repetitions; iteration++)
                     {
                         var window = new MainWindow(TestPreferences()) { ShowActivated = false, ShowInTaskbar = false };
@@ -105,6 +106,7 @@ internal static partial class Program
                             await Measure("select", () => InvokeAsync("SetBatchSelection", true));
                             await Measure("duplicate-import", () => InvokeAsync("AddMovieFilesAsync", (object)paths));
                             if (queue.Count != count) throw new InvalidOperationException("Duplicate import changed movie count.");
+                            if (flat) continue;
                             await Measure("filter", async () =>
                             {
                                 var filter = (ComboBox)window.FindName("QueueFilterComboBox");
@@ -152,7 +154,7 @@ internal static partial class Program
                             // Forced GC occurs AFTER timing and allocations, making retained memory comparable.
                             var allocatedBytes = GC.GetTotalAllocatedBytes(precise: true) - allocated;
                             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-                            var row = new PerformanceRow(count, artwork ? "nfo-artwork" : "bare", iteration,
+                            var row = new PerformanceRow(count, flat ? "flat" : artwork ? "nfo-artwork" : "bare", iteration,
                                 operation, Math.Round(elapsed, 2), Math.Round(longestGap, 2), resets - resetStart,
                                 allocatedBytes, GC.GetTotalMemory(false), Process.GetCurrentProcess().WorkingSet64);
                             rows.Add(row);
@@ -161,7 +163,8 @@ internal static partial class Program
                             {
                                 Version = MainWindow.ApplicationVersion, Runtime = Environment.Version.ToString(),
                                 CpuCount = Environment.ProcessorCount, TimestampUtc = DateTime.UtcNow,
-                                Notes = "Synthetic JPEGs: cover 1600x1000, poster 800x1000, four samples 640x400. No OS cache flushing. Input-priority heartbeat gap includes its 10ms interval. Browse retains up to 48 visited movies; GC is outside timed intervals. No network.",
+                                Notes = flat ? "Empty video files in one directory. Import includes WPF queue updates. No OS cache flushing or network." :
+                                    "Synthetic JPEGs: cover 1600x1000, poster 800x1000, four samples 640x400. No OS cache flushing. Input-priority heartbeat gap includes its 10ms interval. Browse retains up to 48 visited movies. GC is outside timed intervals. No network.",
                                 Rows = rows
                             }, new JsonSerializerOptions { WriteIndented = true }));
                         }
@@ -175,7 +178,7 @@ internal static partial class Program
     private sealed record PerformanceRow(int Count, string Scenario, int Iteration, string Operation,
         double ElapsedMs, double MaxUiGapMs, int ViewResets, long AllocatedBytes, long RetainedManagedBytes, long WorkingSetBytes);
 
-    private static string[] CreatePerformanceFixtures(string root, int count, bool artwork)
+    private static string[] CreatePerformanceFixtures(string root, int count, bool artwork, bool flat = false)
     {
         byte[] Jpeg(int width, int height)
         {
@@ -193,7 +196,7 @@ internal static partial class Program
         for (var index = 1; index <= count; index++)
         {
             var id = $"PERF-{index:D4}";
-            var directory = Path.Combine(root, artwork ? "artwork" : "bare", id);
+            var directory = flat ? Path.Combine(root, $"flat-{count}") : Path.Combine(root, artwork ? "artwork" : "bare", id);
             Directory.CreateDirectory(directory);
             var path = Path.Combine(directory, id + ".mp4");
             if (!File.Exists(path)) File.WriteAllBytes(path, []);

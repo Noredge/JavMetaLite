@@ -25,6 +25,8 @@ internal sealed class RpcError(int code, string reason, string message, object? 
         BrowserPageImportException page => new(-32010, page.Reason, page.Message),
         FileRecoveryException recovery => new(-32010, "RECOVERY_REQUIRED", "File recovery needs inspection.", recovery.RecoveryPaths),
         TemporaryCleanupException cleanup => new(-32010, "RECOVERY_REQUIRED", "Temporary files need inspection.", cleanup.Issues),
+        PreviewFileChangedException changed => new(-32010, "SOURCE_CHANGED",
+            "A file changed since review. Check the affected path and prepare a new preview.", new { path = changed.FilePath }),
         UnauthorizedAccessException => new(-32010, "ACCESS_DENIED", "Access to the requested file was denied."),
         FileNotFoundException or DirectoryNotFoundException => new(-32010, "VOLUME_UNAVAILABLE", "The file or volume is no longer available."),
         MetadataSourceRateLimitException => new(-32010, "PROVIDER_RATE_LIMITED", "The provider is rate limited. Try again later."),

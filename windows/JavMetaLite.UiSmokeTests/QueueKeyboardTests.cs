@@ -25,6 +25,7 @@ internal static partial class Program
         { Source = new Uri("/JavMetaLite;component/Resources/Theme.xaml", UriKind.Relative) });
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         RunStabilityTask(TestQueueKeyboardNavigationAsync(root));
+        TestQueueSearchAndReview();
         return 0;
     }
 

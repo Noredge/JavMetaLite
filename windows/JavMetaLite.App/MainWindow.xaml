@@ -7,6 +7,8 @@
         Title="{DynamicResource App.Title}"
         Icon="/JavMetaLite;component/Resources/Brand/JavMetaLite.ico"
         Width="1120" Height="790" MinWidth="930" MinHeight="650"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+        FontSize="13" FontFamily="{DynamicResource Ui.FontFamily}"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource WindowBrush}"
         AllowDrop="True"
@@ -65,6 +67,9 @@
             </Setter>
         </Style>
         <Style x:Key="SourceBadgeButton" TargetType="Button">
+            <Setter Property="DockPanel.Dock" Value="Right" />
+            <Setter Property="MaxWidth" Value="92" />
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
             <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
@@ -78,7 +83,7 @@
             <Setter Property="HorizontalAlignment" Value="Right" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Visibility" Value="Collapsed" />
-            <Setter Property="Margin" Value="10,0,0,0" />
+            <Setter Property="Margin" Value="4,0,0,0" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -86,7 +91,8 @@
                                 Background="{TemplateBinding Background}"
                                 CornerRadius="4"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <TextBlock Text="{TemplateBinding Content}" TextTrimming="CharacterEllipsis"
+                                       Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <MultiTrigger>
@@ -206,6 +212,11 @@
             <Setter Property="Padding" Value="0" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Background" Value="Transparent" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="WorkspaceSymbol" TargetType="Path">
             <Setter Property="Width" Value="18" />
@@ -216,6 +227,46 @@
             <Setter Property="StrokeLineJoin" Value="Round" />
             <Setter Property="StrokeStartLineCap" Value="Round" />
             <Setter Property="StrokeEndLineCap" Value="Round" />
+        </Style>
+        <Style x:Key="WorkspaceCommand" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{DynamicResource ControlBrush}" />
+            <Setter Property="Padding" Value="11,0" />
+            <Setter Property="MinWidth" Value="36" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" Padding="{TemplateBinding Padding}" CornerRadius="8"
+                                BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <ContentPresenter VerticalAlignment="Center" />
+                                <TextBlock x:Name="Caption" Text="{TemplateBinding Tag}" Margin="7,0,0,0" VerticalAlignment="Center"
+                                           Foreground="{TemplateBinding Foreground}" />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="{x:Null}">
+                                <Setter TargetName="Caption" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="Surface" Property="Padding" Value="0" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.76" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.48" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="ReviewLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
@@ -231,20 +282,46 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Padding="18,8" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+        <Border Grid.Row="0" Padding="0,9,18,9" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
             <DockPanel LastChildFill="False">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Image x:Name="BrandIconImage" Source="Resources/Brand/JavMetaLite-64.png" Width="32" Height="32" />
-                    <TextBlock Text="JavMetaLite" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,14,0" />
-                    <Button x:Name="QueueToggleButton" Style="{StaticResource WorkspaceIcon}" ToolTip="{DynamicResource Desk.ToggleQueue}" AutomationProperties.Name="{DynamicResource Desk.ToggleQueue}" Click="ToggleQueue_Click">
-                        <Path Style="{StaticResource WorkspaceSymbol}" Data="M3,3 H19 Q21,3 21,5 V17 Q21,19 19,19 H3 Q1,19 1,17 V5 Q1,3 3,3 Z M8,3 V19" />
+                <Grid x:Name="QueueHeader" MinWidth="240" VerticalAlignment="Center">
+                    <TextBlock Text="JavMetaLite" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0,0,0" />
+                    <Button x:Name="QueueToggleButton" Visibility="Collapsed" HorizontalAlignment="Right" Margin="0,0,14,0"
+                            Style="{StaticResource WorkspaceIcon}" Width="Auto" Click="ToggleQueue_Click"
+                            AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}">
+                        <DockPanel>
+                            <TextBlock x:Name="QueueToggleCaption" Text="{DynamicResource Desk.QueueShort}"
+                                       FontFamily="{DynamicResource Ui.FontFamily}" FontSize="13" FontWeight="SemiBold"
+                                       Margin="16,0,0,0" VerticalAlignment="Center" />
+                            <Path x:Name="QueueToggleGlyph" Style="{StaticResource WorkspaceSymbol}" Margin="9,0"
+                                  Data="M3,3 H19 Q21,3 21,5 V17 Q21,19 19,19 H3 Q1,19 1,17 V5 Q1,3 3,3 Z M8,3 V19" />
+                        </DockPanel>
                     </Button>
-                </StackPanel>
+                </Grid>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="ChooseVideoButton" Click="ChooseFile_Click" AutomationProperties.Name="{DynamicResource Main.AddMovies}">
+                    <StackPanel x:Name="MovieNavigation" Orientation="Horizontal" Margin="0,0,16,0" Visibility="Collapsed">
+                        <Button x:Name="RevealReviewButton" Click="ResetQueueFilters_Click" Visibility="Collapsed" Margin="0,0,6,0"
+                                Background="{DynamicResource WarningFillBrush}" Foreground="{DynamicResource BatchSourceWarningBrush}"
+                                BorderThickness="0" MinHeight="30" Padding="10,5" FontSize="12"
+                                ToolTip="{DynamicResource Desk.RevealReview}" AutomationProperties.Name="{DynamicResource Desk.RevealReview}" />
+                        <Button x:Name="PreviousMovieButton" Style="{StaticResource WorkspaceIcon}" Click="StepMovie_Click"
+                                AutomationProperties.Name="{DynamicResource Desk.PreviousMovie}" ToolTip="{DynamicResource Desk.PreviousMovie}">
+                            <Path Style="{StaticResource WorkspaceSymbol}" Height="14" Width="9" Data="M9,1 L2,8 L9,15" />
+                        </Button>
+                        <TextBlock x:Name="MoviePosition" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                                   MinWidth="50" TextAlignment="Center" VerticalAlignment="Center" />
+                        <Button x:Name="NextMovieButton" Style="{StaticResource WorkspaceIcon}" Click="StepMovie_Click"
+                                AutomationProperties.Name="{DynamicResource Desk.NextMovie}" ToolTip="{DynamicResource Desk.NextMovie}">
+                            <Path Style="{StaticResource WorkspaceSymbol}" Height="14" Width="9" Data="M2,1 L9,8 L2,15" />
+                        </Button>
+                        <Border Width="1" Height="20" Margin="12,0,0,0" Background="{DynamicResource BorderBrush}" />
+                    </StackPanel>
+                    <Button x:Name="ChooseVideoButton" Click="ChooseFile_Click" AutomationProperties.Name="{DynamicResource Main.AddMovies}"
+                            Background="{DynamicResource SoftAccentBrush}" BorderThickness="0" Foreground="{DynamicResource AccentTextBrush}"
+                            Margin="0,0,8,0" ToolTip="{DynamicResource Desk.AddShortcut}" AutomationProperties.AcceleratorKey="Ctrl+O">
                         <StackPanel Orientation="Horizontal">
                             <Path Style="{StaticResource WorkspaceSymbol}" Width="14" Height="14" Data="M1,8 H15 M8,1 V15" />
-                            <TextBlock Text="{DynamicResource Main.AddMovies}" Margin="7,0,0,0" />
+                            <TextBlock Text="{DynamicResource Main.AddMovies}" Margin="7,0,0,0" Foreground="{DynamicResource AccentTextBrush}" />
                         </StackPanel>
                     </Button>
 
@@ -305,7 +382,7 @@
                           ShowsPreview="True"
                           Visibility="Collapsed" />
 
-            <GridSplitter Grid.Row="1" Grid.Column="3"
+            <GridSplitter x:Name="ArtworkSplitter" Grid.Row="1" Grid.Column="3"
                           Width="6"
                           HorizontalAlignment="Center"
                           VerticalAlignment="Stretch"
@@ -314,16 +391,17 @@
                           ResizeBehavior="PreviousAndNext"
                           ShowsPreview="True" />
 
-            <Border x:Name="QueuePanel" Grid.RowSpan="2"
+            <Border x:Name="QueuePanel" Grid.RowSpan="2" SizeChanged="QueuePanel_SizeChanged"
                     Grid.Column="0"
                     Visibility="Collapsed"
                     Background="{DynamicResource PanelAltBrush}"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="0,0,1,0"
-                    Padding="10,14,10,8">
+                    Padding="10,10,10,8">
                 <Grid>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" /><RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <DockPanel Margin="4,0,0,5">
                         <Button DockPanel.Dock="Right" x:Name="QueueOptionsButton" Style="{StaticResource WorkspaceIcon}"
@@ -348,12 +426,50 @@
                             <Path Style="{StaticResource WorkspaceSymbol}" Height="4" Width="18"
                                   Data="M2,2 A1,1 0 1 1 2,2.1 M10,2 A1,1 0 1 1 10,2.1 M18,2 A1,1 0 1 1 18,2.1" />
                         </Button>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{DynamicResource Main.Queue}" FontWeight="SemiBold" />
-                            <TextBlock x:Name="QueueCountText" Margin="8,0,0,0" Foreground="{DynamicResource MutedBrush}" />
-                        </StackPanel>
+                        <DockPanel VerticalAlignment="Center">
+                            <Border DockPanel.Dock="Right" Margin="5,0,3,0" Background="{DynamicResource HoverBrush}" CornerRadius="6" Padding="6,2">
+                                <TextBlock x:Name="QueueCountText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
+                            </Border>
+                            <TextBlock Text="{DynamicResource Main.Queue}" FontSize="14" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </DockPanel>
                     </DockPanel>
-                    <DockPanel Grid.Row="1" Margin="6,0,3,8">
+                    <Grid Grid.Row="1" Margin="3,1,3,8">
+                        <TextBox x:Name="QueueQuery" MinHeight="34" Padding="31,4,29,4" FontSize="13"
+                                 TextChanged="QueueQuery_Changed" KeyDown="QueueQuery_KeyDown" MaxLength="256"
+                                 ToolTip="{DynamicResource Desk.QueueFindHint}" AutomationProperties.Name="{DynamicResource Desk.QueueFind}"
+                                 AutomationProperties.AcceleratorKey="Ctrl+F" />
+                        <Path IsHitTestVisible="False" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" Width="14" Height="14"
+                              HorizontalAlignment="Left" Margin="10,0,0,0" VerticalAlignment="Center" Stretch="Uniform"
+                              Data="M16,9 A7,7 0 1 1 2,9 A7,7 0 1 1 16,9 Z M14,14 L21,21" />
+                        <Grid Margin="31,0,10,0" IsHitTestVisible="False">
+                            <Grid.Style>
+                                <Style TargetType="Grid">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=QueueQuery}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger></Style.Triggers>
+                                </Style>
+                            </Grid.Style>
+                            <DockPanel VerticalAlignment="Center">
+                                <TextBlock DockPanel.Dock="Right" Text="Ctrl+F" FontSize="11" VerticalAlignment="Center"
+                                           Margin="4,0,0,0" Foreground="{DynamicResource MutedBrush}" />
+                                <TextBlock Text="{DynamicResource Desk.QueueFind}" Foreground="{DynamicResource MutedBrush}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                        </Grid>
+                        <Button x:Name="ClearQueueQuery" Click="ClearQueueQuery_Click" HorizontalAlignment="Right" Margin="0,0,4,0"
+                                ToolTip="{DynamicResource Desk.ClearFind}" AutomationProperties.Name="{DynamicResource Desk.ClearFind}"
+                                Height="26" Width="26" MinHeight="26" MinWidth="26" IsEnabled="{Binding IsEnabled, ElementName=QueueQuery}">
+                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource WorkspaceIcon}">
+                                <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=QueueQuery}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger></Style.Triggers>
+                            </Style></Button.Style>
+                            <Path Style="{StaticResource WorkspaceSymbol}" Width="11" Height="11" Data="M2,2 L14,14 M2,14 L14,2" />
+                        </Button>
+                    </Grid>
+                    <DockPanel Grid.Row="2" Margin="9,0,3,10">
                         <CheckBox x:Name="QueueCheckAll" DockPanel.Dock="Left" Click="QueueCheckAll_Click" Margin="0"
                                   ToolTip="{DynamicResource Main.QueueSelectAll}" AutomationProperties.Name="{DynamicResource Main.QueueSelectAll}" />
                         <ComboBox x:Name="QueueFilterComboBox"
@@ -368,7 +484,7 @@
                         </ComboBox>
                     </DockPanel>
                     <ListBox x:Name="MovieQueueList"
-                             Grid.Row="2"
+                             Grid.Row="3"
                              Background="{DynamicResource PanelAltBrush}"
                              BorderThickness="0"
                              Padding="0"
@@ -406,9 +522,9 @@
                                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                                 <Setter Property="Background" Value="Transparent" />
                                 <Setter Property="BorderBrush" Value="Transparent" />
-                                <Setter Property="BorderThickness" Value="1" />
-                                <Setter Property="Padding" Value="10,8" />
-                                <Setter Property="Margin" Value="0,0,0,5" />
+                                <Setter Property="BorderThickness" Value="3,0,0,0" />
+                                <Setter Property="Padding" Value="6,10,7,10" />
+                                <Setter Property="Margin" Value="0,0,0,4" />
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                 <Setter Property="Template">
                                     <Setter.Value>
@@ -423,8 +539,7 @@
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource PanelAltBrush}" />
-                                                    <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}" />
+                                                    <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource HoverBrush}" />
                                                 </Trigger>
                                                 <Trigger Property="IsSelected" Value="True">
                                                     <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SelectionBrush}" />
@@ -475,7 +590,7 @@
                                         </Grid>
                                     </Border>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}">
+                                        <TextBlock FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}">
                                             <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                                 <Setter Property="Text" Value="{Binding Metadata.Title}" />
                                                 <Style.Triggers>
@@ -483,7 +598,8 @@
                                                 </Style.Triggers>
                                             </Style></TextBlock.Style>
                                         </TextBlock>
-                                        <TextBlock Text="{Binding Metadata.Id}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                                        <TextBlock Text="{Binding Metadata.Id}" Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                                                   TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                                         <Border x:Name="QueueReviewBadge" HorizontalAlignment="Left"
                                                 Margin="0,5,0,0"
                                                 Padding="7,2"
@@ -491,7 +607,7 @@
                                                 ToolTip="{Binding LastSearchError.Message}">
                                             <Border.Style>
                                                 <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="{DynamicResource PanelAltBrush}" />
+                                                    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding SearchState}" Value="{x:Static services:MovieSearchState.NeedsId}">
                                                             <Setter Property="Background" Value="{DynamicResource WarningFillBrush}" />
@@ -517,7 +633,7 @@
                                                     </Style.Triggers>
                                                 </Style>
                                             </Border.Style>
-                                            <TextBlock FontSize="10.5">
+                                            <TextBlock FontSize="11" TextTrimming="CharacterEllipsis">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                     <Setter Property="Text" Value="{DynamicResource Queue.Search.Searchable}" />
@@ -616,11 +732,23 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-
+                    <StackPanel x:Name="EmptyQueueResults" Grid.Row="3" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,8">
+                        <TextBlock Text="{DynamicResource Desk.NoMatches}" Foreground="{DynamicResource MutedBrush}"
+                                   TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,10" />
+                        <Button x:Name="ResetQueueFiltersButton" Content="{DynamicResource Desk.ResetFilters}" Click="ResetQueueFilters_Click" HorizontalAlignment="Center"
+                                IsEnabled="{Binding IsEnabled, ElementName=QueueQuery}" MinHeight="30" Padding="10,5" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="4" x:Name="FilteredSelection" Margin="3,5,3,4" Visibility="Collapsed">
+                        <TextBlock x:Name="HiddenCheckedText" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" Margin="2,5,2,9"
+                                   Foreground="{DynamicResource BatchSourceWarningBrush}" />
+                        <Button x:Name="SelectVisibleButton" Content="{DynamicResource Desk.OnlyVisible}" Click="SelectVisible_Click"
+                                ToolTip="{DynamicResource Desk.OnlyVisibleHint}" FontSize="12" MinHeight="32" Padding="5,6" />
+                    </StackPanel>
                 </Grid>
             </Border>
 
-            <Border x:Name="MetadataPanel" Grid.Row="1" Grid.Column="4" Background="{DynamicResource WindowBrush}">
+            <Border x:Name="MetadataPanel" Grid.Row="1" Grid.Column="4" Background="{DynamicResource PanelBrush}"
+                    CornerRadius="12" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Margin="4,14,16,14">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -628,21 +756,37 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <Border Grid.Row="0" Padding="18,9,14,7" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderBrush}">
+                    <Border Grid.Row="0" Padding="20,11,16,11" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource RuleBrush}">
                         <DockPanel>
-                            <Grid DockPanel.Dock="Right">
-                                <Button x:Name="EditReviewButton" Style="{StaticResource WorkspaceIcon}" ToolTip="{DynamicResource Desk.Edit}"
+                            <Grid DockPanel.Dock="Right" Margin="8,0,0,0">
+                                <Button x:Name="EditReviewButton" Style="{StaticResource WorkspaceCommand}" ToolTip="{DynamicResource Desk.Edit}"
+                                        Tag="{DynamicResource Desk.EditLabel}" AutomationProperties.AcceleratorKey="F2"
                                         AutomationProperties.Name="{DynamicResource Desk.Edit}" Click="ToggleEditor_Click">
-                                    <Path Style="{StaticResource WorkspaceSymbol}" Data="M3,18 L4,13 L15,2 Q16,1 17,2 L19,4 Q20,5 19,6 L8,17 Z M13,4 L17,8" />
+                                    <Path Style="{StaticResource WorkspaceSymbol}" Width="15" Height="15" Data="M3,18 L4,13 L15,2 Q16,1 17,2 L19,4 Q20,5 19,6 L8,17 Z M13,4 L17,8" />
                                 </Button>
-                                <Button x:Name="FinishEditButton" Visibility="Collapsed" Style="{StaticResource WorkspaceIcon}" ToolTip="{DynamicResource Desk.FinishEdit}"
+                                <Button x:Name="FinishEditButton" Visibility="Collapsed" Style="{StaticResource WorkspaceCommand}" ToolTip="{DynamicResource Desk.FinishEdit}"
+                                        Tag="{DynamicResource Desk.DoneLabel}" AutomationProperties.AcceleratorKey="F2"
+                                        Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnAccentBrush}" BorderBrush="{DynamicResource AccentBorderBrush}"
                                         AutomationProperties.Name="{DynamicResource Desk.FinishEdit}" Click="ToggleEditor_Click">
-                                    <Path Style="{StaticResource WorkspaceSymbol}" Data="M2,10 L8,16 L20,3" />
+                                    <Path Style="{StaticResource WorkspaceSymbol}" Width="15" Height="15" Data="M2,10 L8,16 L20,3" />
                                 </Button>
                             </Grid>
-                            <TextBlock DockPanel.Dock="Left" Text="{Binding Id}" FontFamily="Consolas" FontSize="14" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TabBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                            <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis">
+                            <Border DockPanel.Dock="Left" Background="{DynamicResource SoftAccentBrush}" Margin="0,0,12,0"
+                                    Padding="9,5" CornerRadius="6" VerticalAlignment="Center" MaxWidth="154">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Id}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding Id}" FontFamily="Consolas" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource AccentTextBrush}" ToolTip="{Binding Id}" />
+                            </Border>
+                            <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Text" Value="{Binding SourceDisplayName}" />
@@ -663,10 +807,29 @@
                                   CanContentScroll="False"
                                   IsDeferredScrollingEnabled="False"
                                   PanningMode="VerticalOnly"
-                                  Padding="16,15"
+                                  Padding="20,16"
                                   local:PreciseScrollBehavior.Axis="Vertical">
                         <Grid x:Name="MetadataFields">
                             <Grid.Resources>
+                                <Style TargetType="Label" BasedOn="{StaticResource {x:Type Label}}">
+                                    <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Label">
+                                                <TextBlock x:Name="Caption" Text="{TemplateBinding Content}" TextWrapping="Wrap"
+                                                           VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" Margin="0,1,0,3" />
+                                                <ControlTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsEditingMetadata, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="False">
+                                                        <Setter TargetName="Caption" Property="Text" Value="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue=''}" />
+                                                    </DataTrigger>
+                                                    <Trigger Property="Tag" Value="{x:Null}">
+                                                        <Setter TargetName="Caption" Property="Text" Value="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
                                 <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                                     <Setter Property="TextWrapping" Value="Wrap" />
                                     <Setter Property="IsReadOnly" Value="True" />
@@ -682,7 +845,8 @@
                                                     <ControlTemplate TargetType="TextBox">
                                                         <Grid Background="Transparent">
                                                             <ScrollViewer x:Name="PART_ContentHost" Margin="0,2" />
-                                                            <TextBlock x:Name="EmptyValue" Text="—" Visibility="Collapsed" IsHitTestVisible="False"
+                                                            <TextBlock x:Name="EmptyValue" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue=—}"
+                                                                       TextTrimming="CharacterEllipsis" Visibility="Collapsed" IsHitTestVisible="False"
                                                                        Foreground="{DynamicResource MutedBrush}" Margin="0,2" />
                                                         </Grid>
                                                         <ControlTemplate.Triggers>
@@ -710,91 +874,99 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <!-- Each two-column pair shares a caption row, so a wrapped label keeps both editors aligned. -->
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
                             <StackPanel Grid.Row="0" Grid.ColumnSpan="3">
-                                <Grid>
-                                    <Label Content="{DynamicResource Field.Title}" />
+                                <DockPanel Visibility="{Binding Visibility, ElementName=FinishEditButton}">
                                     <Button x:Name="TitleSourceText" Tag="Title" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
-                                </Grid>
-                                <TextBox x:Name="TitleEditor" FontSize="21" FontWeight="SemiBold"
+                                    <Label Content="{DynamicResource Field.Title}" />
+                                </DockPanel>
+                                <TextBox x:Name="TitleEditor" FontSize="24" FontWeight="SemiBold"
                                          Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" />
                             </StackPanel>
-                            <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0">
-                                <Grid>
-                                    <Label Content="{DynamicResource Field.OriginalTitle}" />
+                            <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,8,0,2">
+                                <DockPanel>
                                     <Button x:Name="OriginalTitleSourceText" Tag="OriginalTitle" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
-                                </Grid>
+                                    <Label Content="{DynamicResource Field.OriginalTitle}" />
+                                </DockPanel>
                                 <TextBox Text="{Binding OriginalTitle, UpdateSourceTrigger=PropertyChanged}" />
+                                <Border Height="1" Background="{DynamicResource RuleBrush}" Margin="0,15,0,1" />
                             </StackPanel>
 
-                            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,12,0,0">
-                                <Grid>
-                                    <Label Content="{DynamicResource Field.ReleaseDate}" />
-                                    <Button x:Name="ReleaseDateSourceText" Tag="ReleaseDate" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
-                                </Grid>
-                                <TextBox Text="{Binding ReleaseDate, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,12,0,0">
-                                <Grid>
-                                    <Label Content="{DynamicResource Field.RuntimeMinutes}" />
-                                    <Button x:Name="RuntimeSourceText" Tag="RuntimeMinutes" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
-                                </Grid>
-                                <TextBox Text="{Binding RuntimeMinutes, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
+                            <DockPanel Grid.Row="2" Grid.Column="0" Margin="0,12,0,0" VerticalAlignment="Bottom">
+                                <Button x:Name="ReleaseDateSourceText" Tag="ReleaseDate" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
+                                <Label Content="{DynamicResource Field.ReleaseDate}" />
+                            </DockPanel>
+                            <TextBox Grid.Row="3" Grid.Column="0" VerticalAlignment="Top" Text="{Binding ReleaseDate, UpdateSourceTrigger=PropertyChanged}" />
+                            <DockPanel Grid.Row="2" Grid.Column="2" Margin="0,12,0,0" VerticalAlignment="Bottom">
+                                <Button x:Name="RuntimeSourceText" Tag="RuntimeMinutes" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
+                                <Label Content="{DynamicResource Field.RuntimeMinutes}" />
+                            </DockPanel>
+                            <TextBox Grid.Row="3" Grid.Column="2" VerticalAlignment="Top" Text="{Binding RuntimeMinutes, UpdateSourceTrigger=PropertyChanged}" />
 
-                            <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,12,0,0">
-                                <Grid>
-                                    <Label Content="{DynamicResource Field.Maker}" />
-                                    <Button x:Name="MakerSourceText" Tag="Maker" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
-                                </Grid>
-                                <TextBox Text="{Binding Maker, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,12,0,0">
-                                <Grid>
-                                    <Label Content="{DynamicResource Field.Director}" />
-                                    <Button x:Name="DirectorSourceText" Tag="Director" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
-                                </Grid>
-                                <TextBox Text="{Binding Director, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
+                            <DockPanel Grid.Row="4" Grid.Column="0" Margin="0,12,0,0" VerticalAlignment="Bottom">
+                                <Button x:Name="MakerSourceText" Tag="Maker" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
+                                <Label Content="{DynamicResource Field.Maker}" />
+                            </DockPanel>
+                            <TextBox Grid.Row="5" Grid.Column="0" VerticalAlignment="Top" Text="{Binding Maker, UpdateSourceTrigger=PropertyChanged}" />
+                            <DockPanel Grid.Row="4" Grid.Column="2" Margin="0,12,0,0" VerticalAlignment="Bottom">
+                                <Button x:Name="DirectorSourceText" Tag="Director" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
+                                <Label Content="{DynamicResource Field.Director}" />
+                            </DockPanel>
+                            <TextBox Grid.Row="5" Grid.Column="2" VerticalAlignment="Top" Text="{Binding Director, UpdateSourceTrigger=PropertyChanged}" />
 
-                            <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,12,0,0">
-                                <Grid>
-                                    <Label Content="{DynamicResource Field.Label}" />
-                                    <Button x:Name="LabelSourceText" Tag="Label" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
-                                </Grid>
-                                <TextBox Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,12,0,0">
-                                <Grid>
-                                    <Label Content="{DynamicResource Field.Actors}" />
-                                    <Button x:Name="ActorsSourceText" Tag="Actors" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
-                                </Grid>
-                                <TextBox Text="{Binding ActorsText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="5" Grid.Column="0" Margin="0,12,0,0">
-                                <Grid>
-                                    <Label Content="{DynamicResource Field.Rating}" ToolTip="{DynamicResource Field.RatingTooltip}" />
-                                    <Button x:Name="RatingSourceText" Tag="Rating" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
-                                </Grid>
+                            <DockPanel Grid.Row="6" Grid.Column="0" Margin="0,12,0,0" VerticalAlignment="Bottom">
+                                <Button x:Name="LabelSourceText" Tag="Label" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
+                                <Label Content="{DynamicResource Field.Label}" />
+                            </DockPanel>
+                            <TextBox Grid.Row="7" Grid.Column="0" VerticalAlignment="Top" Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" />
+                            <DockPanel Grid.Row="6" Grid.Column="2" Margin="0,12,0,0" VerticalAlignment="Bottom">
+                                <Button x:Name="ActorsSourceText" Tag="Actors" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
+                                <Label Content="{DynamicResource Field.Actors}" Tag="{DynamicResource Desk.Actors}" />
+                            </DockPanel>
+                            <TextBox Grid.Row="7" Grid.Column="2" VerticalAlignment="Top" Text="{Binding ActorsText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" />
+                            <DockPanel Grid.Row="8" Grid.Column="0" Margin="0,12,0,0" VerticalAlignment="Bottom">
+                                <Button x:Name="RatingSourceText" Tag="Rating" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
+                                <Label Content="{DynamicResource Field.Rating}" ToolTip="{DynamicResource Field.RatingTooltip}" />
+                            </DockPanel>
+                            <DockPanel Grid.Row="9" Grid.Column="0" VerticalAlignment="Top">
+                                <Path Width="15" Height="15" Stretch="Uniform" Margin="0,0,5,0"
+                                      Fill="{DynamicResource RatingBrush}" Data="M10,0 L13,6.5 20,7.5 15,12.5 16,20 10,16 4,20 5,12.5 0,7.5 7,6.5 Z">
+                                    <Path.Style>
+                                        <Style TargetType="Path">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=RatingTextBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsReadOnly, ElementName=RatingTextBox}" Value="False">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
                                 <TextBox x:Name="RatingTextBox"
                                          Text="{Binding Rating, UpdateSourceTrigger=PropertyChanged}"
                                          ToolTip="{DynamicResource Field.RatingTooltip}" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="5" Grid.Column="2" Margin="0,12,0,0">
-                                <Grid>
-                                    <Label Content="{DynamicResource Field.Genres}" />
-                                    <Button x:Name="GenresSourceText" Tag="Genres" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
-                                </Grid>
-                                <TextBox Text="{Binding GenresText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" />
-                            </StackPanel>
+                            </DockPanel>
+                            <DockPanel Grid.Row="8" Grid.Column="2" Margin="0,12,0,0" VerticalAlignment="Bottom">
+                                <Button x:Name="GenresSourceText" Tag="Genres" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
+                                <Label Content="{DynamicResource Field.Genres}" Tag="{DynamicResource Desk.Genres}" />
+                            </DockPanel>
+                            <TextBox Grid.Row="9" Grid.Column="2" VerticalAlignment="Top" Text="{Binding GenresText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" />
 
-                            <StackPanel Grid.Row="6" Grid.ColumnSpan="3" Margin="0,12,0,6">
-                                <Grid>
-                                    <Label Content="{DynamicResource Field.Plot}" />
+                            <StackPanel Grid.Row="10" Grid.ColumnSpan="3" Margin="0,15,0,6">
+                                <Border Height="1" Background="{DynamicResource RuleBrush}" Margin="0,0,0,14" />
+                                <DockPanel>
                                     <Button x:Name="PlotSourceText" Tag="Plot" Style="{StaticResource SourceBadgeButton}" Click="SourceBadge_Click" />
-                                </Grid>
-                                <TextBox Text="{Binding Plot, UpdateSourceTrigger=PropertyChanged}"
+                                    <Label Content="{DynamicResource Field.Plot}" />
+                                </DockPanel>
+                                <TextBox TextBlock.LineHeight="23" Text="{Binding Plot, UpdateSourceTrigger=PropertyChanged}"
                                          TextWrapping="Wrap"
                                          AcceptsReturn="True"
                                          MinLines="2"
@@ -807,7 +979,7 @@
 
                 </Grid>
             </Border>
-            <Border x:Name="ArtworkPanel" Grid.Row="1" Grid.Column="2" Padding="16,8,4,8">
+            <Border x:Name="ArtworkPanel" Grid.Row="1" Grid.Column="2" Padding="16,14,4,14">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -861,7 +1033,9 @@
                                         VerticalAlignment="Center"
                                         Margin="20"
                                         Visibility="Collapsed">
-                                        <TextBlock Text="◌" FontSize="26" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
+                                    <Path Width="30" Height="25" Stretch="Uniform" StrokeThickness="1.6" StrokeLineJoin="Round"
+                                          Stroke="{DynamicResource MutedBrush}" HorizontalAlignment="Center"
+                                          Data="M3,1 H25 Q27,1 27,3 V20 Q27,22 25,22 H3 Q1,22 1,20 V3 Q1,1 3,1 Z M1,17 L9,9 L18,18 M15,15 L20,10 L27,17 M20,5 A1,1 0 1,1 18,5 A1,1 0 1,1 20,5 Z" />
                                         <TextBlock x:Name="PosterPreviewStateText"
                                             Text="{DynamicResource ArtworkPreview.Unavailable}"
                                             Foreground="{DynamicResource MutedBrush}"
@@ -926,9 +1100,9 @@
                     <sys:Double x:Key="QueryControlHeight">36</sys:Double>
                 </Border.Resources>
                 <DockPanel>
-                    <Button x:Name="SaveSettingsToggleButton" Style="{StaticResource WorkspaceIcon}" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="12,0,0,0"
+                    <Button x:Name="SaveSettingsToggleButton" Style="{StaticResource WorkspaceCommand}" Height="{StaticResource QueryControlHeight}" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="12,0,0,0"
                         AutomationProperties.Name="{DynamicResource Desk.Output}" Click="ToggleSaveSettings_Click">
-                        <Path Style="{StaticResource WorkspaceSymbol}" Data="M2,5 H8 M13,5 H20 M2,15 H13 M18,15 H20 M8,2 V8 M13,12 V18" />
+                        <Path Width="16" Height="16" Style="{StaticResource WorkspaceSymbol}" Data="M2,5 H8 M13,5 H20 M2,15 H13 M18,15 H20 M8,2 V8 M13,12 V18" />
                     </Button>
                     <Grid SizeChanged="SearchToolbar_SizeChanged" x:Name="SearchToolbarLayout" VerticalAlignment="Center">
                         <Grid.RowDefinitions>
@@ -953,14 +1127,15 @@
                             Foreground="{DynamicResource MutedBrush}"
                             VerticalAlignment="Center" />
                         <TextBox x:Name="IdTextBox"
-                            Grid.Column="2" Height="{StaticResource QueryControlHeight}" Padding="5,0" VerticalAlignment="Center"
+                            Grid.Column="2" Height="{StaticResource QueryControlHeight}" Padding="9,0" VerticalAlignment="Center"
                             Width="100"
                             HorizontalAlignment="Stretch"
                             KeyDown="IdTextBox_KeyDown"
-                            Text="{Binding Id, UpdateSourceTrigger=PropertyChanged}" />
+                            TextChanged="IdTextBox_TextChanged"
+                            Text="{Binding ReviewedId, UpdateSourceTrigger=LostFocus}" />
                         <Button x:Name="SearchButton"
                             Grid.Column="4" Height="{StaticResource QueryControlHeight}" Width="{StaticResource QueryControlHeight}"
-                            Style="{StaticResource WorkspaceIcon}"
+                            Style="{StaticResource WorkspaceIcon}" Background="{DynamicResource SelectionBrush}" Foreground="{DynamicResource AccentTextBrush}"
                             ToolTip="{DynamicResource Desk.FindId}" AutomationProperties.Name="{DynamicResource Desk.FindId}" Click="Search_Click">
                             <Path Style="{StaticResource WorkspaceSymbol}" Data="M16,9 A7,7 0 1 1 2,9 A7,7 0 1 1 16,9 Z M14,14 L21,21" />
                         </Button>
@@ -974,7 +1149,7 @@
                         <Grid x:Name="SourceSelectorHost"
                             Grid.Column="8" HorizontalAlignment="Left" SizeChanged="SearchToolbar_SizeChanged">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="180" />
+                                <ColumnDefinition Width="192" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <ComboBox x:Name="SourceComboBox"
@@ -1060,21 +1235,75 @@
                                     VerticalAlignment="Center" />
                             </Button>
                             <Button x:Name="SearchQueueButton" Grid.Column="1" Margin="10,0,0,0"
+                            Foreground="{DynamicResource AccentTextBrush}"
                                 Height="{StaticResource QueryControlHeight}" Click="WorkspaceSearch_Click" />
                         </Grid>
                     </Grid>
                 </DockPanel>
             </Border>
             <Border x:Name="EmptyDesk" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Background="{DynamicResource WindowBrush}">
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
-                    <Image Source="Resources/Brand/JavMetaLite-64.png" Width="60" Height="60" Margin="0,0,0,16" />
-                    <TextBlock Text="{DynamicResource Desk.Empty}" FontSize="24" FontWeight="SemiBold" TextAlignment="Center" />
-                    <TextBlock Text="{DynamicResource Desk.Drop}" Foreground="{DynamicResource MutedBrush}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,20" />
-                    <Button Content="{DynamicResource Main.AddMovies}" Style="{StaticResource PrimaryButton}" Click="ChooseFile_Click" HorizontalAlignment="Center" />
-                </StackPanel>
+                <Border Margin="16" Padding="22,18" CornerRadius="16" MaxWidth="600" MaxHeight="404"
+                        Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="1" HorizontalAlignment="Center" MaxWidth="445">
+                            <Viewbox Height="132" Stretch="Uniform" Margin="0,0,0,14" IsHitTestVisible="False">
+                                <Canvas Width="240" Height="140">
+                                    <Ellipse Canvas.Left="33" Canvas.Top="115" Width="174" Height="16" Fill="{DynamicResource SubtleBrush}" />
+                                    <Canvas Canvas.Left="47" Canvas.Top="31" Width="68" Height="85" RenderTransformOrigin=".5,.5">
+                                        <Canvas.RenderTransform><RotateTransform Angle="-13" /></Canvas.RenderTransform>
+                                        <Rectangle Width="68" Height="85" RadiusX="7" RadiusY="7" Fill="{DynamicResource IllustrationSheetBrush}" />
+                                        <Path Stroke="{DynamicResource PanelBrush}" StrokeThickness="5" StrokeDashArray="1,1"
+                                              Data="M8,10 V78 M60,10 V78" />
+                                        <Path Fill="{DynamicResource PanelBrush}" Data="M24,29 L43,42 24,55 Z" />
+                                    </Canvas>
+                                    <Canvas Canvas.Left="125" Canvas.Top="31" Width="68" Height="85" RenderTransformOrigin=".5,.5">
+                                        <Canvas.RenderTransform><RotateTransform Angle="13" /></Canvas.RenderTransform>
+                                        <Rectangle Width="68" Height="85" RadiusX="7" RadiusY="7" Fill="{DynamicResource SoftAccentBrush}"
+                                                   Stroke="{DynamicResource IllustrationHillsBrush}" StrokeThickness="1.4" />
+                                        <Path Stroke="{DynamicResource IllustrationHillsBrush}" StrokeThickness="4" StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round" Data="M13,17 H54 M13,29 H46 M13,41 H52" />
+                                        <Ellipse Canvas.Left="34" Canvas.Top="51" Width="23" Height="23" Fill="{DynamicResource AccentBrush}" />
+                                        <Path Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="2.3" StrokeLineJoin="Round" Data="M40,62 L44,66 51,58" />
+                                    </Canvas>
+                                    <Canvas Canvas.Left="78" Canvas.Top="6">
+                                        <Rectangle Width="84" Height="115" RadiusX="9" RadiusY="9" Fill="{DynamicResource IllustrationSkyBrush}" />
+                                        <Ellipse Canvas.Left="42" Canvas.Top="19" Width="28" Height="28" Fill="{DynamicResource IllustrationSunBrush}" />
+                                        <Path Fill="{DynamicResource IllustrationHillsBrush}" Data="M0,54 L14,49 27,55 44,46 62,56 84,48 V89 H0 Z" />
+                                        <Path Fill="{DynamicResource IllustrationSeaBrush}" Data="M0,58 L11,54 36,69 48,75 64,72 84,63 V106 Q84,115 75,115 H9 Q0,115 0,106 Z" />
+                                        <Path Fill="{DynamicResource PanelBrush}" Data="M14,60 L16,40 H22 L24,60 Z M12,39 L19,32 26,39 Z" />
+                                        <Path Stroke="{DynamicResource IllustrationSeaBrush}" StrokeThickness="3" Data="M15,49 H23" />
+                                        <Path Stroke="{DynamicResource PanelBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              Data="M27,78 H49 M9,84 H31 M40,84 H65 M24,90 H54 M15,96 H30 M56,96 H71" Opacity=".72" />
+                                        <Rectangle Width="84" Height="115" RadiusX="9" RadiusY="9" Stroke="{DynamicResource PanelBrush}" StrokeThickness="3" />
+                                    </Canvas>
+                                    <Path Stroke="{DynamicResource IllustrationHillsBrush}" StrokeThickness="2.4" StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round" Data="M25,56 H35 M30,51 V61 M209,84 H217 M213,80 V88" />
+                                    <Ellipse Canvas.Left="55" Canvas.Top="18" Width="6" Height="6" Fill="{DynamicResource IllustrationSunBrush}" />
+                                    <Ellipse Canvas.Left="207" Canvas.Top="39" Width="5" Height="5" Fill="{DynamicResource IllustrationSunBrush}" />
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="{DynamicResource Desk.Empty}" FontSize="25" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock Text="{DynamicResource Desk.Drop}" FontSize="14" Foreground="{DynamicResource MutedBrush}"
+                                       TextAlignment="Center" TextWrapping="Wrap" Margin="0,9,0,23" />
+                            <Button x:Name="EmptyAddButton" Style="{StaticResource PrimaryButton}" Padding="18,10" ContentTemplate="{x:Null}"
+                                    Click="ChooseFile_Click" HorizontalAlignment="Center" IsEnabled="{Binding IsEnabled, ElementName=ChooseVideoButton}"
+                                    ToolTip="{DynamicResource Desk.AddShortcut}" AutomationProperties.Name="{DynamicResource Main.AddMovies}" AutomationProperties.AcceleratorKey="Ctrl+O">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource WorkspaceSymbol}" Width="15" Height="15" Data="M1,8 H15 M8,1 V15" />
+                                    <TextBlock Text="{DynamicResource Main.AddMovies}" Foreground="{DynamicResource OnAccentBrush}" Margin="9,0,0,0" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
             </Border>
-            <Border x:Name="OutputDrawer" Grid.Row="1" Grid.Column="5" Visibility="Collapsed" Width="310" Margin="8,0,0,0" Padding="18,12,14,16"
-                    HorizontalAlignment="Right" Background="{DynamicResource PanelAltBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="7">
+            <Border x:Name="OutputDrawer" Grid.Row="1" Grid.Column="5" Visibility="Collapsed" Width="310" Margin="0,14,14,14" Padding="18,12,14,16"
+                    HorizontalAlignment="Right" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <Button x:Name="CloseOutputButton" DockPanel.Dock="Right" Style="{StaticResource WorkspaceIcon}" Click="ToggleSaveSettings_Click"
@@ -1146,12 +1375,37 @@
                                     Click="ChooseTargetFolder_Click" />
                                 </StackPanel>
                             </Grid>
-                            <TextBlock x:Name="TargetPathHintText"
-                                    Text="{DynamicResource Main.TargetHint}"
-                                    Foreground="{DynamicResource MutedBrush}"
-                                    FontSize="11"
-                                    TextWrapping="Wrap"
-                                    Margin="0,8,0,0" />
+                            <Border Padding="10,8" Margin="0,9,0,0" CornerRadius="7">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource SubtleBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Visibility, ElementName=SkipCrossVolumeVerificationCheckBox}" Value="Visible">
+                                                <Setter Property="Background" Value="{DynamicResource SoftAccentBrush}" />
+                                            </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding Visibility, ElementName=SkipCrossVolumeVerificationCheckBox}" Value="Visible" />
+                                                    <Condition Binding="{Binding IsChecked, ElementName=SkipCrossVolumeVerificationCheckBox}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Background" Value="{DynamicResource WarningFillBrush}" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel>
+                                    <TextBlock x:Name="TargetPathHintText" Text="{DynamicResource Main.TargetHint}"
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                                    <CheckBox x:Name="SkipCrossVolumeVerificationCheckBox" Margin="0,9,0,2" FontSize="12"
+                                              IsChecked="False" Visibility="Collapsed" Checked="TargetOption_Changed" Unchecked="TargetOption_Changed"
+                                              Content="{DynamicResource Main.SkipCrossVolumeVerification}"
+                                              ToolTip="{DynamicResource Main.SkipCrossVolumeVerificationTooltip}">
+                                        <CheckBox.ContentTemplate>
+                                            <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate>
+                                        </CheckBox.ContentTemplate>
+                                    </CheckBox>
+                                </StackPanel>
+                            </Border>
                             <Expander Header="{DynamicResource Main.NamingAndBehavior}" Foreground="{DynamicResource TextBrush}" Margin="0,16,0,0">
                                 <StackPanel Margin="2,6,0,0">
                                     <CheckBox x:Name="ReplaceLocalExtrafanartCheckBox"
@@ -1180,13 +1434,6 @@
                                     Checked="SavePreferencePresentation_Changed"
                                     Unchecked="SavePreferencePresentation_Changed"
                                     ToolTip="{DynamicResource Main.SkipSavePreviewTooltip}" />
-                                    <CheckBox x:Name="SkipCrossVolumeVerificationCheckBox"
-                                    Content="{DynamicResource Main.SkipCrossVolumeVerification}"
-                                    IsChecked="False"
-                                    Visibility="Collapsed"
-                                    Checked="TargetOption_Changed"
-                                    Unchecked="TargetOption_Changed"
-                                    ToolTip="{DynamicResource Main.SkipCrossVolumeVerificationTooltip}" />
                                 </StackPanel>
                             </Expander>
                             <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,15,0,6" />
@@ -1241,6 +1488,8 @@
                                    TextAlignment="Right" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular"
                                    Text="{Binding Value, ElementName=OperationProgressBar, StringFormat={}{0:0}%}" />
+                        <TextBlock x:Name="TransferEta" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"
+                                   FontSize="12" Foreground="{DynamicResource MutedBrush}" Typography.NumeralAlignment="Tabular" />
                     </StackPanel>
                 </Grid>
                 <Button x:Name="RetryFailedSourcesButton"

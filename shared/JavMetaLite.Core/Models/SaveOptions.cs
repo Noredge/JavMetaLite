@@ -23,4 +23,8 @@ public sealed record SaveResult(
     string? PosterPath,
     string? FanartPath,
     IReadOnlyList<string> ExtrafanartPaths,
-    bool FanartUsedFullCover);
+    bool FanartUsedFullCover)
+{
+    // Only staging results carry hashes of the actual encoded bytes.
+    internal IReadOnlyDictionary<string, string>? GeneratedHashes { get; init; }
+}

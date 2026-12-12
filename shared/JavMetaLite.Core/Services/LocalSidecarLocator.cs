@@ -85,7 +85,8 @@ public static class LocalSidecarLocator
             posterPath,
             fanartPath)
         {
-            ExtrafanartPaths = inventory.ExtrafanartPaths
+            ExtrafanartPaths = inventory.ExtrafanartPaths,
+            HasSharedStills = !canUseFolderSidecars && inventory.ExtrafanartPaths.Count > 0
         };
     }
 

@@ -12,8 +12,8 @@ Run public entry points from the repository root. Paths and CLI options are reta
 | [New-ReleasePackage.ps1](New-ReleasePackage.ps1) | Windows CI and release guide → self-contained portable EXE and ZIP. |
 | [Test-PortablePackage.ps1](Test-PortablePackage.ps1) | Windows CI → verify the actual portable ZIP, identity and notices. |
 | [Test-ReleasePackage.ps1](Test-ReleasePackage.ps1) | Called by `Test-Automated.ps1`; negative tests for release/package rules. |
-| [ci/check_docs.py](ci/check_docs.py) | Called by `docs.yml` to validate tracked Markdown links. |
-| [ci/test_ci_tools.py](ci/test_ci_tools.py) | Called by full Mac tests for link and suite-runner regressions. |
+| [ci/check_docs.py](ci/check_docs.py) | Checks tracked links, heading anchors, HTML image paths, exact case and screenshot gallery coverage in `docs.yml`. |
+| [ci/test_ci_tools.py](ci/test_ci_tools.py) | Documentation CI runs link tests. Full Mac tests also cover suite execution and cleanup. |
 | [macos/test.sh](macos/test.sh) | macOS CI → localization, portable, Swift, protocol, queue, retention and cache tests. |
 | [macos/build.sh](macos/build.sh) | Called by `package.sh`; locked Worker restore, Swift build, bundle, sign and verify. |
 | [macos/package.sh](macos/package.sh) | macOS CI and release guide → package and test the signed app ZIP. |

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using JavMetaLite.Core.Models;
 using JavMetaLite.Core.Services;
 
 namespace JavMetaLite.Worker;
@@ -12,6 +13,7 @@ internal sealed partial class Workspace
     private bool _recoveryActive;
     private readonly Dictionary<string, string> _listedRecoveryRecords = [];
     private readonly Dictionary<string, RecoveryVerification> _recoveryVerifications = [];
+    private readonly Dictionary<string, string> _observedSaves = new(StringComparer.Ordinal);
     private const int MaximumRecoveryRecordBytes = 2 * 1024 * 1024;
 
     private void InitializeRecovery()
@@ -45,7 +47,9 @@ internal sealed partial class Workspace
         var info = new FileInfo(path);
         if (!info.Exists || info.LinkTarget is not null || (info.Attributes & FileAttributes.ReparsePoint) != 0 || info.Length > MaximumRecoveryRecordBytes)
             throw new IOException("Recovery record is missing, linked, or too large to inspect safely.");
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        // The writer publishes by atomic rename. The observer can safely finish
+        // reading this version without blocking publication of the next one.
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         using var buffer = new MemoryStream();
         var block = new byte[8192]; int count;
         while ((count = stream.Read(block)) != 0)
@@ -56,20 +60,99 @@ internal sealed partial class Workspace
         return buffer.ToArray();
     }
 
-    private void RefreshRecoveryWarnings()
+    private void RefreshRecoveryWarnings(bool onlyObserved = false)
     {
-        // Missing records previously observed as unresolved remain warnings: deleting a
-        // journal outside this protocol must not silently authorize more media writes.
-        foreach (var path in RecoveryPaths())
+        if (onlyObserved && _observedSaves.Count == 0) return;
+        var paths = onlyObserved ? _observedSaves.Keys.ToArray() : RecoveryPaths().ToArray();
+        // A missing record breaks continuity. Keep the warning, even if another
+        // journal later appears under the same filename.
+        foreach (var missing in _observedSaves.Keys.Except(paths, StringComparer.Ordinal).ToArray())
+            _observedSaves.Remove(missing);
+        foreach (var path in paths)
         {
+            var blocked = _recoveryWarnings.Contains(path, StringComparer.Ordinal);
             try
             {
                 using var document = JsonDocument.Parse(ReadRecoveryBytes(path));
-                if (document.RootElement.GetProperty("status").GetString() is "completed" or "failedRestored" or "canceledRestored") continue;
+                var record = document.RootElement;
+                var status = Text(record, "status");
+                var finished = IsCleanEnd(status);
+                if (finished && !blocked) continue;
+                if ((finished || status == "inProgress") && (!blocked || _observedSaves.ContainsKey(path)))
+                {
+                    var identity = ObservedSaveIdentity(record, path);
+                    if (blocked && _observedSaves[path] != identity)
+                        throw new InvalidDataException("The observed transaction was replaced.");
+                    if (!finished)
+                    {
+                        if (HasActiveOwner(Text(record, "sessionId")))
+                        {
+                            if (!blocked) _recoveryWarnings.Add(path);
+                            _observedSaves[path] = identity;
+                            continue;
+                        }
+                        // The writer may have published and exited between our
+                        // read and the lock probe. An abandoned inProgress record
+                        // must stay blocked until verified, even if edited later.
+                        using var latest = JsonDocument.Parse(ReadRecoveryBytes(path));
+                        if (!IsCleanEnd(Text(latest.RootElement, "status")) ||
+                            identity != ObservedSaveIdentity(latest.RootElement, path))
+                            throw new InvalidDataException("The save owner exited without a verified terminal record.");
+                    }
+                    _recoveryWarnings.RemoveAll(warning => warning == path);
+                    _observedSaves.Remove(path);
+                    continue;
+                }
             }
             catch { }
-            if (!_recoveryWarnings.Contains(path, StringComparer.Ordinal)) _recoveryWarnings.Add(path);
+            if (blocked) _observedSaves.Remove(path);
+            else _recoveryWarnings.Add(path);
         }
+
+        static bool IsCleanEnd(string status) => status is "completed" or "failedRestored" or "canceledRestored";
+    }
+
+    private bool HasActiveOwner(string session)
+    {
+        if (session == _sessionId) return _saveActive;
+        var owners = Path.Combine(_recoveryRoot, "owners");
+        ValidateRecoveryDirectory(owners);
+        using var acquired = OpenRecoveryOwnership(Path.Combine(owners, session + ".lock"), false, out var held);
+        return held;
+    }
+
+    // Only a continuous sequence of the same version-1 journal can resolve a
+    // transient warning. Actual recovery/cleanup warnings require verified archive.
+    private static string ObservedSaveIdentity(JsonElement record, string path)
+    {
+        var status = Text(record, "status");
+        var phase = Text(record, "phase");
+        if (record.GetProperty("recoveryVersion").GetInt32() != 1 ||
+            record.GetProperty("protocolVersion").GetInt32() != 1 ||
+            !Guid.TryParseExact(Text(record, "sessionId"), "N", out _) ||
+            !Guid.TryParseExact(Text(record, "planId"), "N", out _) ||
+            Text(record, "transactionId") != Path.GetFileNameWithoutExtension(path) ||
+            !record.GetProperty("startedAt").TryGetDateTimeOffset(out _) ||
+            (phase != "preparing" && !Enum.IsDefined(typeof(FileTransactionStage), phase)) ||
+            (status is "failedRestored" or "canceledRestored" && string.IsNullOrWhiteSpace(Text(record, "errorReason"))) ||
+            record.GetProperty("cleanupIssues").GetArrayLength() != 0)
+            throw new InvalidDataException("Invalid or unresolved save journal.");
+        var before = record.GetProperty("beforeFiles").Deserialize<FileStamp[]>(JsonDefaults.Options)!;
+        var after = record.GetProperty("afterFiles").Deserialize<FileStamp[]>(JsonDefaults.Options)!;
+        if (before.Length > 4096 || before.Concat(after).Any(stamp => !Path.IsPathFullyQualified(stamp.Path) ||
+                stamp.Exists && (stamp.Hash?.Length != 64 || !stamp.Hash.All(char.IsAsciiHexDigit))) ||
+            (status == "completed"
+                ? phase != "Completed" ||
+                  !before.Select(f => f.Path).SequenceEqual(after.Select(f => f.Path), StringComparer.Ordinal)
+                : after.Length != 0))
+            throw new InvalidDataException("Inconsistent save journal evidence.");
+
+        // Phase, temporary paths and final evidence change during a save. The
+        // owner, original inputs and planned writes must remain identical.
+        string[] immutable = ["sessionId", "transactionId", "planId", "startedAt", "sourcePaths",
+            "recoveryRoots", "changes", "beforeFiles"];
+        var payload = string.Join('\n', immutable.Select(key => record.GetProperty(key).GetRawText()));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
     }
 
     private object ListRecovery(JsonElement parameters)
@@ -198,6 +281,7 @@ internal sealed partial class Workspace
                     lock (_gate)
                     {
                         _recoveryWarnings.RemoveAll(path => path == verification.Path);
+                        _observedSaves.Remove(verification.Path);
                         _listedRecoveryRecords.Clear(); _recoveryVerifications.Clear(); QueueChanged();
                         // Imported baselines may predate the crash or manual repair. Require
                         // explicit remove/reimport; never treat an old editor draft as saved.
@@ -333,8 +417,12 @@ internal sealed partial class Workspace
         throw new IOException("The original recovery root is unavailable.");
     }
 
-    private static FileStream? OpenRecoveryOwnership(string path, bool create)
+    private static FileStream? OpenRecoveryOwnership(string path, bool create) =>
+        OpenRecoveryOwnership(path, create, out _);
+
+    private static FileStream? OpenRecoveryOwnership(string path, bool create, out bool held)
     {
+        held = false;
         FileStream? stream = null;
         try
         {
@@ -342,12 +430,31 @@ internal sealed partial class Workspace
             if (new FileInfo(path).LinkTarget is not null) return null;
             stream = new FileStream(path, create ? FileMode.CreateNew : FileMode.Open, FileAccess.ReadWrite,
                 OperatingSystem.IsWindows() ? FileShare.None : FileShare.ReadWrite);
-            if (OperatingSystem.IsMacOS() ? RecoveryFlockMac(stream.SafeFileHandle.DangerousGetHandle().ToInt32(), 2 | 4) != 0 :
-                OperatingSystem.IsLinux() ? RecoveryFlockLinux(stream.SafeFileHandle.DangerousGetHandle().ToInt32(), 2 | 4) != 0 : !OperatingSystem.IsWindows())
-            { stream.Dispose(); return null; }
+            if (!OperatingSystem.IsWindows())
+            {
+                var fd = stream.SafeFileHandle.DangerousGetHandle().ToInt32();
+                var locked = OperatingSystem.IsMacOS() ? RecoveryFlockMac(fd, 2 | 4) == 0 :
+                    OperatingSystem.IsLinux() && RecoveryFlockLinux(fd, 2 | 4) == 0;
+                if (!locked)
+                {
+                    held = IsLockContention(Marshal.GetLastPInvokeError());
+                    stream.Dispose();
+                    return null;
+                }
+            }
             return stream;
         }
+        catch (IOException error)
+        {
+            // FileStream may reject a conflicting share before our explicit flock.
+            held = error.HResult == unchecked((int)0x80070020) || IsLockContention(error.HResult);
+            stream?.Dispose();
+            return null;
+        }
         catch { stream?.Dispose(); return null; }
+
+        static bool IsLockContention(int code) =>
+            OperatingSystem.IsMacOS() && code == 35 || OperatingSystem.IsLinux() && code == 11; // EWOULDBLOCK
     }
     [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "flock", SetLastError = true)] private static extern int RecoveryFlockMac(int fd, int operation);
     [DllImport("libc", EntryPoint = "flock", SetLastError = true)] private static extern int RecoveryFlockLinux(int fd, int operation);
