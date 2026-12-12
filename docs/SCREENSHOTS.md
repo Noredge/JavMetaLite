@@ -2,7 +2,7 @@
 
 All movie titles, images and paths shown here are fictional.
 
-## Windows 1.4.0 (source build)
+## Windows 1.4.0
 
 Drop movies and folders into the workspace to review local NFO data alongside the poster and full cover.
 

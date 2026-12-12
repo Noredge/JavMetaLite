@@ -1,6 +1,6 @@
 # Changelog
 
-## Windows 1.4.0 (unreleased)
+## Windows 1.4.0
 
 - Find movies by catalog number, title or filename with Ctrl+F. Keep checked movies across filters or choose **Check visible only**. Use F2 to edit and Ctrl+S to review checked movies.
 - Review the poster, full cover and details in a refreshed workspace. Check destination paths, transfer size and replacements before saving. Cancel while the app prepares a save.
@@ -8,6 +8,9 @@
 - Verify the source and published copy in parallel on large cross-drive transfers. Keep full SHA-256 verification on by default. Avoid rehashing untouched artwork when only metadata changes.
 - Track renames on exFAT without reporting false conflicts. During rollback, preserve replaced files and unrelated folders.
 - Keep shared stills in place when moving one movie out of a shared folder. Make them read-only in the viewer and recheck local images before deletion.
+- Keep reviewed details when retyping the same catalog number with different capitalization or punctuation. Retry short file locks and check again for changes since preview.
+
+[Windows release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.0)
 
 ## Windows 1.3.0
 

@@ -13,21 +13,19 @@ Review movie details and artwork side by side, then save Jellyfin-compatible NFO
 
 | Platform | Requirements | Download |
 | --- | --- | --- |
-| Windows **1.3.0** | Windows 10/11 x64 | [Portable ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.3.0/JavMetaLite-v1.3.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.3.0) |
+| Windows **1.4.0** | Windows 10/11 x64 | [Portable ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.0/JavMetaLite-v1.4.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.0) |
 | macOS **1.1.0** | Apple Silicon · macOS 15+ | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.1.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) |
 
 Windows uses WebView2 for its embedded browser. The macOS package is ad-hoc signed and has not been notarized. See the [first-launch guide](macos/README.md#first-launch). Intel Macs are untested.
 
 ## Screenshots
 
-**Windows 1.4.0** is available to build from source. The download above is the published version.
-
 Press `Ctrl+F` to find a movie by ID, title or filename. Filtering keeps hidden movies checked. Use **Check visible only** to limit a batch to the results you see.
 
 The [save preview](docs/images/windows-1.4.0-save.en.png) shows the destination, files to replace and transfer size. Cross-drive moves use full SHA-256 verification by default.
 
 ![Queue, cover art and movie details in Windows 1.4.0](docs/images/windows-1.4.0-workspace.en.png)<br>
-<sub>Windows 1.4.0 · Source build</sub>
+<sub>Windows 1.4.0</sub>
 
 ![macOS 1.1.0 movie review and save settings](docs/images/macos-1.1.0-workspace.en.png)<br>
 <sub>macOS 1.1.0</sub>
