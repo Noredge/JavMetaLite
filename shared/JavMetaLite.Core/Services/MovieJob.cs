@@ -79,6 +79,8 @@ public sealed class MovieJob : IDisposable, INotifyPropertyChanged
 
     public MovieMetadata Metadata => _metadata;
 
+    internal bool HasReviewSources => SourceResults.Count != 0 || ManualArtworkCandidate is not null || LocalSourceMetadata is not null;
+
     // Keep the editor bound to the job even when an edit replaces Metadata.
     public string ReviewedId
     {
@@ -100,7 +102,7 @@ public sealed class MovieJob : IDisposable, INotifyPropertyChanged
             finally { _changingEquivalentId = false; }
             return;
         }
-        if (SourceResults.Count == 0 && ManualArtworkCandidate is null && LocalSourceMetadata is null)
+        if (!HasReviewSources)
         {
             // No provider data to detach while entering a number for the first time.
             Metadata.Id = value;

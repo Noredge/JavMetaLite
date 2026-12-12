@@ -57,21 +57,26 @@ internal static partial class Program
             FinalReviewInvoke(window, "RefreshActiveJobPresentation");
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             var box = (TextBox)window.FindName("IdTextBox");
-            void Type(string value)
+            box.SelectAll();
+            foreach (var character in "abc101")
             {
-                box.SetCurrentValue(TextBox.TextProperty, value);
-                box.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();
+                box.SelectedText = character.ToString();
+                box.CaretIndex = box.Text.Length;
             }
-            Type("abc101");
-            CoverAssert(job.Metadata.Title == provider.Title && job.SourceResults.Count == 1,
+            CoverAssert(box.Text == "abc101" && job.SourceResults.Count == 1,
+                "Retyping the movie number discarded the review before the edit was committed.");
+            box.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));
+            CoverAssert(job.Metadata.Id == "abc101" && job.Metadata.Title == provider.Title && job.SourceResults.Count == 1,
                 "Equivalent movie number lost the current review.");
             job.Metadata.Director = "Manual edit";
-            Type("XYZ-202");
+            box.SetCurrentValue(TextBox.TextProperty, "XYZ-202");
+            FinalReviewInvoke(window, "ResolveMainShortcut", System.Windows.Input.Key.S, System.Windows.Input.ModifierKeys.Control);
             CoverAssert(job.Metadata.Id == "XYZ-202" && job.Metadata.Title == "" && job.Metadata.Director == "Manual edit" &&
                 job.Metadata.ContentId == "" && job.Metadata.SourceUrl == "" && job.Metadata.CoverUrl == "" &&
                 job.SourceResults.Count == 0 && job.AvailableScreenshotUrls.Count == 0 && job.ArtworkReview.SelectedCandidate is null &&
                 ReferenceEquals(window.DataContext, job.Metadata), "Changing a movie number mixed review data.");
-            Type("ABC-101");
+            box.SetCurrentValue(TextBox.TextProperty, "ABC-101");
+            CoverAssert(job.Metadata.Id == "ABC-101", "First entry without a review did not update search immediately.");
             job.ApplyOnlineSources(provider, [provider]);
             FinalReviewInvoke(window, "RefreshActiveJobPresentation");
             ((ComboBox)window.FindName("TargetModeComboBox")).SelectedIndex = 1;

@@ -1131,7 +1131,8 @@
                             Width="100"
                             HorizontalAlignment="Stretch"
                             KeyDown="IdTextBox_KeyDown"
-                            Text="{Binding ReviewedId, UpdateSourceTrigger=PropertyChanged}" />
+                            TextChanged="IdTextBox_TextChanged"
+                            Text="{Binding ReviewedId, UpdateSourceTrigger=LostFocus}" />
                         <Button x:Name="SearchButton"
                             Grid.Column="4" Height="{StaticResource QueryControlHeight}" Width="{StaticResource QueryControlHeight}"
                             Style="{StaticResource WorkspaceIcon}" Background="{DynamicResource SelectionBrush}" Foreground="{DynamicResource AccentTextBrush}"

@@ -392,6 +392,7 @@ public partial class MainWindow : Window
     private async void Search_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
+        CommitIdEdit();
         var job = _activeJob;
         if (string.IsNullOrWhiteSpace(job.Metadata.Id))
         {
@@ -538,6 +539,7 @@ public partial class MainWindow : Window
 
     private BrowserImportTarget CurrentBrowserTarget(string source)
     {
+        CommitIdEdit();
         var id = MovieIdParser.Normalize(_activeJob.Metadata.Id);
         // An edited number must never reuse the previous movie's detail URL.
         var matches = _activeJob.SourceResults.Where(result =>
@@ -1485,6 +1487,7 @@ public partial class MainWindow : Window
         var switchedMovie = !ReferenceEquals(previous, job);
         if (switchedMovie)
         {
+            CommitIdEdit();
             CacheActivePreview();
             IsEditingMetadata = false;
             previous.MetadataPropertyChanged -= Metadata_PropertyChanged;
@@ -1806,6 +1809,7 @@ public partial class MainWindow : Window
             return CloseOutputButton;
         if (key is not Key.S || modifiers != ModifierKeys.Control) return null;
 
+        CommitIdEdit();
         if (UseBatchActions)
         {
             return SaveSelectedButton.Visibility == Visibility.Visible &&
@@ -1832,9 +1836,23 @@ public partial class MainWindow : Window
         ArtworkSourceButton.ContextMenu?.IsOpen == true ||
         GetSourceBadgeControls().Any(item => item.Badge.ContextMenu?.IsOpen == true);
 
+    private void CommitIdEdit()
+    {
+        if (IdTextBox.GetBindingExpression(TextBox.TextProperty) is { IsDirty: true } edit)
+            edit.UpdateSource();
+    }
+
+    private void IdTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        // Keep search responsive on first entry. Intermediate keystrokes must not discard a review.
+        if (_uiInitialized && !_busy && !_activeJob.HasReviewSources)
+            CommitIdEdit();
+    }
+
     private void IdTextBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key is not Key.Enter || Keyboard.Modifiers != ModifierKeys.None || _busy) return;
+        CommitIdEdit();
         if (GetSelectedSourceMode() == MetadataSearchSourceModes.Manual)
         {
             e.Handled = true;
