@@ -1134,6 +1134,34 @@ class WorkerTests(unittest.TestCase):
             self.assertTrue(Path(current['videoPaths'][0]).exists())
 
 
+    def test_shared_stills_are_detached_after_moving_one_movie(self):
+        for write in (False, True):
+            with self.subTest(writeNfo=write), Worker(Path(self.temp.name) / str(write)) as worker:
+                video = self.make_media(f'{write}/DEMO-412.mp4', nfo=False)
+                self.make_media(f'{write}/DEMO-413.mp4', nfo=False)
+                still = video.parent / 'extrafanart' / 'fanart1.png'
+                still.parent.mkdir()
+                still.write_bytes(synthetic_png(40, 30))
+                job = worker.get_job(worker.import_paths([video])['importedJobIds'][0])
+                self.assertTrue(job['metadata']['screenshotUrls'])
+                preview = worker.preview(job, writeNfo=write, downloadExtrafanart=True, targetMode='SourceNumberFolder')
+                done = self.execute(worker, preview)
+                self.assertEqual('completed', done['result']['outcome'], done)
+                current = worker.get_job(job['jobId'])
+                self.assertTrue(worker.preview(current, writeNfo=True)['canExecute'])
+                self.assertEqual([], current['metadata']['screenshotUrls'])
+                self.assertFalse(any(a['kind'] == 'sample' for a in current['artwork']))
+                self.assertEqual(synthetic_png(40, 30), still.read_bytes())
+
+    def test_kept_artwork_only_does_not_start_an_empty_transaction(self):
+        with Worker(self.temp.name) as worker:
+            video = self.make_media('keep/DEMO-414.mp4', nfo=False, artwork=True)
+            job = worker.get_job(worker.import_paths([video])['importedJobIds'][0])
+            preview = worker.preview(job, writeNfo=False, downloadPoster=True, targetMode='VideoDirectory')
+            done = self.execute(worker, preview)
+            self.assertEqual('completed', done['result']['outcome'], done)
+            self.assertEqual([], list((worker.data / 'recovery').glob('*.json')))
+
     def test_28_local_samples_keep_valid_selection_without_nfo_write(self):
         with Worker(self.temp.name) as worker:
             video = self.make_media('regenerated/DEMO-411.mp4', 'DEMO-411')

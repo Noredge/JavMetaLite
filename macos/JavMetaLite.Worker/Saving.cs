@@ -101,6 +101,15 @@ internal sealed partial class Workspace
             // excluded: recovery must not add a full-film read to an NFO-only save.
             BeforeFiles = item.Stamps.Where(stamp => stamp.Hash is not null || !stamp.Exists).ToArray()
         };
+        // A keep-only plan can have no recoverable file stamps. Do not create
+        // staging directories or a journal for a transaction with no writes.
+        if (journal.BeforeFiles.Length == 0 && !item.Plan.HasActualChanges &&
+            item.Plan.SidecarTransfers.Count == 0 && item.Plan.SourcePathsToRetire.Count == 0)
+        {
+            await ValidateStampsAsync(item, token);
+            return new OrganizedSaveResult(new SaveResult(null, null, null, [], false), item.Plan.SourceVideoPath, false)
+                { VideoPaths = item.Plan.VideoTransfers.Select(part => part.SourcePath).ToArray() };
+        }
         var journalPath = Path.Combine(_recoveryRoot, journal.TransactionId + ".json");
         OrganizedSaveResult? committedResult = null;
         try
@@ -179,6 +188,10 @@ internal sealed partial class Workspace
                 var previousSource = entry.Job.ArtworkReview.SelectedCandidate?.Source.Name;
                 var previousSamples = entry.Job.Metadata.ScreenshotUrls.ToArray();
                 entry.Job.UpdateVideoPaths(result.VideoPaths);
+                // Reload merges local stills into the review. Detach old paths
+                // first, including shared stills left with the other movies.
+                var currentStills = fresh.LocalExtrafanartPaths.ToHashSet(FileSystemPathSemantics.PathComparer);
+                entry.Job.RemoveLocalArtworkLocations(entry.Job.LocalExtrafanartPaths.Where(path => !currentStills.Contains(path)));
                 if (plan.SaveOptions.WriteNfo && fresh.LocalMetadataBundle is { } bundle)
                     entry.Job.ApplyLocalMetadata(bundle, LocalMetadataReviewComposer.CreateLocal(bundle.Metadata));
                 else
@@ -195,7 +208,7 @@ internal sealed partial class Workspace
                         if (!ArtworkLocationHelper.TryGetLocalPath(location, out var local)) { samples.Add(location); continue; }
                         var transfer = plan.SidecarTransfers.FirstOrDefault(t => FileSystemPathSemantics.PathsEqual(t.SourcePath, local));
                         if (transfer is not null) samples.Add(transfer.DestinationPath);
-                        else if (!plan.SourcePathsToRetire.Any(path => FileSystemPathSemantics.PathsEqual(path, local))) samples.Add(location);
+                        else if (currentStills.Contains(local)) samples.Add(location);
                     }
                     // Regenerated local samples can change names; retired source URLs must not survive.
                     samples.AddRange(result.Outputs.ExtrafanartPaths);
