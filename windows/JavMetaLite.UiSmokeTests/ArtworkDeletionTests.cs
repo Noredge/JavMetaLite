@@ -81,20 +81,24 @@ internal static partial class Program
             File.WriteAllText(other, "shared stills");
             await (Task)FinalReviewInvoke(owner, "SelectVideoCoreAsync", video)!;
             bool protectedStills = false;
+            IReadOnlyList<ArtworkViewerItem> sharedItems = [];
             _ = owner.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
             {
                 var dialog = owner.OwnedWindows.OfType<ArtworkViewerWindow>().SingleOrDefault();
                 if (dialog is null) return;
                 try
                 {
-                    var items = (List<ArtworkViewerItem>)typeof(ArtworkViewerWindow)
+                    sharedItems = (List<ArtworkViewerItem>)typeof(ArtworkViewerWindow)
                         .GetField("_items", PrivateInstance)!.GetValue(dialog)!;
-                    var samples = items.Where(i => i.IsLocal && i.IsSelectableSample).ToArray();
+                    var samples = sharedItems.Where(i => i.IsLocal && i.IsSelectableSample).ToArray();
                     protectedStills = samples.Length > 0 && samples.All(i => !i.CanDeleteLocal);
                 }
                 finally { dialog.Close(); }
             });
             ClickWorkspaceButton(owner, "ArtworkViewerButton");
+            // Closing cancels thumbnail reads, but they can still hold fixture files until they unwind.
+            await UntilStableAsync(() => sharedItems.All(item => item.LoadTask is not { IsCompleted: false }),
+                "The shared viewer did not finish closing its image files.");
             if (!protectedStills) throw new InvalidOperationException("The movie viewer offered to delete shared stills.");
             Console.WriteLine("UI PASS viewerDeletion=True cancel=True sameTimestampEdit=True replacement=True sharedReadOnly=True lateSibling=True partialResult=True");
         }
