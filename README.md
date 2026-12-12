@@ -20,10 +20,6 @@ Windows uses WebView2 for its embedded browser. The macOS package is ad-hoc sign
 
 ## Screenshots
 
-Press `Ctrl+F` to find a movie by ID, title or filename. Filtering keeps hidden movies checked. Use **Check visible only** to limit a batch to the results you see.
-
-The [save preview](docs/images/windows-1.4.0-save.en.png) shows the destination, files to replace and transfer size. Cross-drive moves use full SHA-256 verification by default.
-
 ![Queue, cover art and movie details in Windows 1.4.0](docs/images/windows-1.4.0-workspace.en.png)<br>
 <sub>Windows 1.4.0</sub>
 
