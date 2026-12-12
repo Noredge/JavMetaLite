@@ -17,6 +17,7 @@ internal static partial class Program
     private static readonly (string Name, Func<Task> Run)[] Tests =
     [
         ("NFO round-trip transaction preserves unknown XML, actor structure, strings and video", RoundTrip),
+        ("NFO editing and deduplication retain nested extensions on duplicate fields and artwork", DuplicateFieldExtensions),
         ("New NFO is created through transaction; video remains unchanged", NewNfo),
         ("Malformed NFO and DTD block local overwrite", UnsafeNfo),
         ("Oversized NFO is rejected", LargeNfo),
@@ -140,6 +141,51 @@ internal static partial class Program
         await MovieJobLoader.LoadAsync(reloaded, video, Images);
         Equal("编辑后的片名\nSecond line", reloaded.Metadata.Title);
         Equal("https://example.invalid/actor.jpg", reloaded.Metadata.Actors.Single().ImageUrl);
+    }
+
+    private static async Task DuplicateFieldExtensions()
+    {
+        using var temp = new Temp();
+        var video = temp.Write("DEMO-001.mp4", "SYNTHETIC");
+        var nfo = temp.Write("movie.nfo", """
+            <movie xmlns="urn:movie" xmlns:p="urn:plugin">
+              <id>DEMO-001</id>
+              <title>Original</title><title>Remove me</title><title p:source="keep">Outdated<p:title>Private</p:title></title>
+              <tag>Label: Original</tag><tag>Label: Outdated<p:label>Keep label</p:label></tag>
+              <plot custom="manual">Outdated</plot><plot>Remove me<!--retain--></plot>
+              <thumb aspect="poster">poster.jpg</thumb><thumb aspect="poster" p:crop="left">old.jpg</thumb>
+              <fanart><thumb>fanart.jpg</thumb><thumb>old.jpg<p:hint>First</p:hint></thumb></fanart>
+              <fanart><thumb p:source="keep">old.jpg</thumb><p:thumb>Second</p:thumb></fanart>
+            </movie>
+            """);
+        var paths = new LocalSidecarPaths(video, nfo, null, null);
+        var bundle = await NfoReader.ReadAsync(paths);
+        XNamespace movie = "urn:movie", plugin = "urn:plugin";
+        foreach (var clear in new[] { false, true })
+        {
+            var review = bundle.Metadata.Copy();
+            review.Title = clear ? "" : "Revised";
+            review.Label = clear ? "" : "Edited";
+            review.Plot = "";
+            var updated = NfoRoundTripWriter.CreateUpdatedDocument(bundle, review, true, clear ? null : "new.jpg",
+                true, clear ? null : "new-fanart.jpg", false);
+            var root = updated.Root!;
+            Equal("Private", root.Descendants(plugin + "title").Single().Value);
+            Equal("keep", root.Elements(movie + "title").Attributes(plugin + "source").Single().Value);
+            Equal("Keep label", root.Descendants(plugin + "label").Single().Value);
+            Equal("manual", root.Elements(movie + "plot").Attributes("custom").Single().Value);
+            Equal("retain", root.DescendantNodes().OfType<XComment>().Single().Value);
+            Equal("left", root.Elements(movie + "thumb").Attributes(plugin + "crop").Single().Value);
+            Equal("First", root.Descendants(plugin + "hint").Single().Value);
+            Equal("Second", root.Descendants(plugin + "thumb").Single().Value);
+            Equal("keep", root.Descendants(movie + "thumb").Attributes(plugin + "source").Single().Value);
+            Check(!root.Value.Contains("Outdated") && !root.Value.Contains("Remove me") && !root.Value.Contains("old.jpg"),
+                "Stale duplicate values remained in managed fields.");
+            updated.Save(nfo);
+            var reloaded = await NfoReader.ReadAsync(paths);
+            Equal(review.Title, reloaded.Metadata.Title);
+            Equal(review.Label, reloaded.Metadata.Label);
+        }
     }
 
     private static async Task NewNfo()
@@ -274,13 +320,19 @@ internal static partial class Program
         var dotted = temp.Write("www.example.invalid@DEMO-001.mp4", "SYNTHETIC");
         temp.Write("parts/DEMO-002-cd1.mp4", "SYNTHETIC");
         temp.Write("parts/DEMO-002-cd2.mp4", "SYNTHETIC");
-        Directory.CreateSymbolicLink(Path.Combine(temp.Path, "parts/loop"), temp.Path);
+        var linked = true;
+        try { Directory.CreateSymbolicLink(Path.Combine(temp.Path, "parts/loop"), temp.Path); }
+        catch (IOException error) when (OperatingSystem.IsWindows() && (error.HResult & 0xffff) == 1314)
+        {
+            linked = false;
+            Console.WriteLine("SKIP directory symlink loop assertion (Windows link privilege unavailable)");
+        }
         using var token = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var found = await MovieInputDiscovery.DiscoverAsync([temp.Path, dotted], true, token.Token);
         Equal(3, found.VideoPaths.Count);
         Equal(2, found.MovieFileSets.Count);
         Check(found.MovieFileSets.Any(x => x.VideoPaths.Count == 2), "CD pair was not grouped");
-        Check(found.SkippedDirectoryCount >= 1, "Directory symlink not skipped");
+        if (linked) Check(found.SkippedDirectoryCount >= 1, "Directory symlink not skipped");
         Equal("DEMO-001", MovieIdParser.TryExtract(dotted));
     }
 
@@ -397,6 +449,13 @@ internal static partial class Program
         Check(!File.Exists(Path.ChangeExtension(prepared[1].Plan.SourceVideoPath, ".nfo")), "Next item executed after cleanup warning");
     }
 
+    // Same-volume Windows moves normally bypass the copy stages. Exercise
+    // those stages explicitly in fault-injection tests, retaining the real
+    // volume decision and the conservative-copy assertion on macOS.
+    private static SavePlan CopyFixture(SavePlan plan) => OperatingSystem.IsWindows()
+        ? plan with { RequiresVerifiedVideoCopy = true }
+        : plan;
+
     private static async Task VerifiedCopyCancellation()
     {
         using var temp = new Temp();
@@ -405,6 +464,7 @@ internal static partial class Program
         var root = Path.Combine(temp.Path, "library"); Directory.CreateDirectory(root);
         var metadata = new MovieMetadata { Id = "DEMO-021", Title = "Synthetic copy cancellation" };
         var plan = FileOrganizationService.BuildPlan(video, metadata, NfoOnly, new OrganizationOptions(OrganizationTargetMode.CustomRootNumberFolder, true, root));
+        plan = CopyFixture(plan);
         Check(plan.RequiresVerifiedVideoCopy, "Mac move bypassed conservative verification");
         using var token = new CancellationTokenSource();
         var progress = new ImmediateProgress<FileTransactionProgress>(p => { if (p.Stage == FileTransactionStage.CopyingMovie && p.BytesProcessed > 0) token.Cancel(); });

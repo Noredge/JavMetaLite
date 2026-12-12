@@ -19,7 +19,7 @@ from test_diagnostics import TimedRunner, phase, stop_http_server, full_only
 
 EXECUTABLE = str(Path(sys.argv.pop(1)).resolve()) if len(sys.argv) > 1 else os.environ['JAVMETALITE_TEST_WORKER']
 ROOT = Path(__file__).resolve().parents[2]
-NFO = (ROOT / 'fixtures/macos/round-trip.nfo').read_text()
+NFO = (ROOT / 'fixtures/macos/round-trip.nfo').read_text(encoding='utf-8')
 SEARCH_TEST_HOST = os.environ.get('JAVMETALITE_SEARCH_TEST_HOST')
 PRODUCTION_ONLY = '--production-only' in sys.argv
 if PRODUCTION_ONLY: sys.argv.remove('--production-only')
@@ -27,6 +27,15 @@ if '--require-search-host' in sys.argv:
     sys.argv.remove('--require-search-host')
     if not SEARCH_TEST_HOST or not Path(SEARCH_TEST_HOST).is_file():
         raise SystemExit('Complete protocol gate requires JAVMETALITE_SEARCH_TEST_HOST; fixed HTTP provider tests cannot be skipped.')
+
+
+def symlink_or_skip(link, target, *, directory=False):
+    try:
+        link.symlink_to(target, target_is_directory=directory)
+    except OSError as error:
+        if os.name == 'nt' and error.winerror == 1314:
+            raise unittest.SkipTest('Windows link privilege unavailable') from error
+        raise
 
 
 def synthetic_png(width, height):
@@ -185,6 +194,18 @@ class WorkerTests(unittest.TestCase):
 
     def reason(self, response, expected):
         self.assertEqual(expected, response['error']['data']['reason'], response)
+
+    def verified_copy_options(self):
+        if os.name != 'nt':
+            return {'targetMode': 'SourceNumberFolder'}
+        # Windows uses rename on the same drive. Exercise actual copy progress
+        # on another drive without overriding the production volume decision.
+        other = os.environ.get('JAVMETALITE_TEST_COPY_ROOT')
+        if not other or Path(other).drive.casefold() == Path(self.temp.name).drive.casefold():
+            self.skipTest('Set JAVMETALITE_TEST_COPY_ROOT to a temporary directory on another drive')
+        target = tempfile.TemporaryDirectory(prefix='JavMetaLite copy ', dir=other)
+        self.addCleanup(target.cleanup)
+        return {'targetMode': 'CustomRootNumberFolder', 'customRootDirectory': target.name}
 
     def save_failure(self, worker, plan_id, expected):
         response = worker.request('save.execute', {'planId': plan_id})
@@ -364,6 +385,25 @@ class WorkerTests(unittest.TestCase):
             self.assertTrue(video.exists()); self.assertTrue(video.with_suffix('.nfo').exists())
             self.assertEqual([], worker.request('workspace.getSnapshot')['result']['jobs'])
 
+    def test_91_direct_import_enforces_snapshot_budget_per_job_in_a_batch(self):
+        with Worker(self.temp.name) as worker:
+            folder = Path(self.temp.name) / 'capacity'; folder.mkdir()
+            plot = 'x' * (512 * 1024)
+            for index in range(10):
+                video = folder / f'DEMO-{300+index}.mp4'
+                video.write_bytes(b'SYNTHETIC')
+                video.with_suffix('.nfo').write_text(f'<movie><id>{video.stem}</id><title>Large</title><plot>{plot}</plot></movie>')
+            small = folder / 'DEMO-399.mp4'; small.write_bytes(b'SMALL')
+            result = worker.import_paths([folder])
+            self.assertTrue(result['warnings'])
+            self.assertTrue(all('safe response limit' in message for message in result['warnings']))
+            jobs = worker.request('workspace.getSnapshot')['result']['jobs']
+            self.assertCountEqual(result['importedJobIds'], [job['jobId'] for job in jobs])
+            self.assertEqual(11, len(jobs) + len(result['warnings']))
+            self.assertGreater(len(jobs), 1)
+            self.assertIn(small.stem, [job['metadata']['id'] for job in jobs])
+            self.assertTrue(all(job['metadata']['plot'] == plot for job in jobs if job['metadata']['id'] != small.stem))
+
     def test_08_restart_invalidates_plan_and_preserves_unresolved_journal(self):
         with Worker(self.temp.name) as worker:
             video, job = worker.import_video()
@@ -475,6 +515,73 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual('completed', self.recovery_archive(worker, inspection)['status'])
             self.assertEqual([], worker.request('workspace.getSnapshot')['result']['recoveryWarnings'])
 
+    def test_88_only_a_consistent_terminal_record_can_clear_an_observed_save(self):
+        with Worker(self.temp.name) as first:
+            _, journal, _ = self.recovery_fixture(first)
+            final = json.loads(journal.read_text())
+            running = {**final, 'status': 'inProgress', 'phase': 'Preparing', 'afterFiles': []}
+            for state in ['missing', 'unreadable', 'cleanupRequired', 'recoveryRequired', 'changedSession',
+                          'changedPlan', 'changedInputs', 'missingEvidence', 'failedRestored', 'canceledRestored']:
+                with self.subTest(state=state), Worker(self.temp.name) as other:
+                    def blocks():
+                        return other.request('recovery.list')['result']['records'][0]['blocksSaving']
+                    journal.write_text(json.dumps(running))
+                    self.assertTrue(blocks())
+                    if state == 'missing':
+                        journal.unlink()
+                    elif state == 'unreadable':
+                        journal.write_text('{')
+                    else:
+                        changed = dict(final)
+                        if state == 'changedSession': changed['sessionId'] = '1' * 32
+                        elif state == 'changedPlan': changed['planId'] = '2' * 32
+                        elif state == 'changedInputs': changed['beforeFiles'] = []
+                        elif state == 'missingEvidence': changed['afterFiles'] = []
+                        else:
+                            changed.update(status=state, phase='Preparing', errorReason='IO_ERROR', afterFiles=[])
+                        journal.write_text(json.dumps(changed))
+                    if state in ['failedRestored', 'canceledRestored']:
+                        self.assertFalse(blocks())
+                    else:
+                        self.assertTrue(blocks())
+                        journal.write_text(json.dumps(final))
+                        self.assertTrue(blocks(), 'A broken journal history must stay blocked until inspected.')
+                    journal.write_text(json.dumps(final))
+
+    def test_89_inactive_or_missing_owner_cannot_resolve_a_stale_warning_by_changing_status(self):
+        with Worker(self.temp.name) as first:
+            _, journal, _ = self.recovery_fixture(first)
+            final = json.loads(journal.read_text())
+        running = {**final, 'status': 'inProgress', 'phase': 'Preparing', 'afterFiles': []}
+        for owner in ['inactive', 'missing']:
+            with self.subTest(owner=owner):
+                if owner == 'missing':
+                    (journal.parent / 'owners' / (final['sessionId'] + '.lock')).unlink()
+                journal.write_text(json.dumps(running))
+                with Worker(self.temp.name) as observer:
+                    self.assertTrue(observer.request('workspace.getSnapshot')['result']['recoveryWarnings'])
+                    journal.write_text(json.dumps(final))
+                    row = observer.request('recovery.list')['result']['records'][0]
+                    self.assertTrue(row['blocksSaving'])
+
+    def test_92_observing_an_abandoned_in_progress_record_breaks_continuity(self):
+        with Worker(self.temp.name) as owner:
+            _, journal, _ = self.recovery_fixture(owner)
+            final = json.loads(journal.read_text())
+            running = {**final, 'status': 'inProgress', 'phase': 'Preparing', 'afterFiles': []}
+            journal.write_text(json.dumps(running))
+            observer = Worker(self.temp.name); self.addCleanup(observer.close)
+            self.assertTrue(observer.request('recovery.list')['result']['records'][0]['blocksSaving'])
+        # The owner exited while its journal still said inProgress. It is now
+        # recovery evidence, even if another writer later publishes a clean status.
+        self.assertTrue(observer.request('workspace.getSnapshot')['result']['recoveryWarnings'])
+        journal.write_text(json.dumps(final))
+        self.assertTrue(observer.request('recovery.list')['result']['records'][0]['blocksSaving'])
+        inspection = self.recovery_verify(observer, journal)
+        self.assertTrue(inspection['canArchive'])
+        self.assertEqual('completed', self.recovery_archive(observer, inspection)['status'])
+        self.assertFalse(observer.request('workspace.getSnapshot')['result']['recoveryWarnings'])
+
     def test_83_recovery_refuses_record_owned_by_another_running_engine(self):
         first = Worker(self.temp.name); self.addCleanup(first.close)
         video, journal, _ = self.recovery_fixture(first)
@@ -486,17 +593,16 @@ class WorkerTests(unittest.TestCase):
             self.assertTrue(inspection['canArchive'])
             self.assertEqual('completed', self.recovery_archive(second, inspection)['status'])
 
-    @unittest.skipIf(os.name == 'nt', 'Symlink permissions vary on Windows; macOS release path is mandatory')
     def test_84_recovery_refuses_symlink_record_and_archive_directory(self):
         with Worker(self.temp.name) as worker:
             video, journal, _ = self.recovery_fixture(worker)
-            outside = Path(self.temp.name) / 'external.json'; journal.rename(outside); journal.symlink_to(outside)
+            outside = Path(self.temp.name) / 'external.json'; journal.rename(outside); symlink_or_skip(journal, outside)
             inspection = self.recovery_verify(worker, journal)
             self.assertFalse(inspection['canArchive']); self.assertIn('unreadableRecord', inspection['issues'])
             journal.unlink(); outside.rename(journal)
             inspection = self.recovery_verify(worker, journal)
             external_dir = Path(self.temp.name) / 'external archive'; external_dir.mkdir()
-            (worker.data / 'recovery' / 'archived').symlink_to(external_dir, target_is_directory=True)
+            symlink_or_skip(worker.data / 'recovery' / 'archived', external_dir, directory=True)
             done = self.recovery_archive(worker, inspection)
             self.assertEqual('failed', done['status']); self.assertTrue(journal.exists()); self.assertEqual([], list(external_dir.iterdir()))
 
@@ -627,7 +733,8 @@ class WorkerTests(unittest.TestCase):
                 custom.mkdir()
                 preview = worker.preview(job, targetMode=mode, renameVideo=mode != 'VideoDirectory', customRootDirectory=str(custom))
                 if mode != 'VideoDirectory':
-                    self.assertTrue(any(change['operation'] == 'CopyAndVerifyVideo' for change in preview['changes']), preview)
+                    expected = 'MoveAndRenameVideo' if os.name == 'nt' else 'CopyAndVerifyVideo'
+                    self.assertTrue(any(change['operation'] == expected for change in preview['changes']), preview)
                 done = self.execute(worker, preview)
                 self.assertEqual('completed', done['status'], done)
                 self.assertEqual('completed', done['result']['outcome'], done)
@@ -858,6 +965,7 @@ class WorkerTests(unittest.TestCase):
 
 
     def test_23_batch_cancel_retains_committed_predecessor_and_not_started_tail(self):
+        copy_options = self.verified_copy_options()
         with Worker(self.temp.name) as worker:
             videos = [self.make_media(f'cancel/{index}/DEMO-{370+index}.mp4', f'DEMO-{370+index}') for index in range(3)]
             first_bytes = videos[0].read_bytes()
@@ -872,7 +980,7 @@ class WorkerTests(unittest.TestCase):
                 stream.seek(size - len(end_marker))
                 stream.write(end_marker)
             jobs = [worker.get_job(job_id) for job_id in worker.import_paths(videos)['importedJobIds']]
-            preview = self.batch_preview(worker, jobs, targetMode='SourceNumberFolder', renameVideo=True)
+            preview = self.batch_preview(worker, jobs, **copy_options, renameVideo=True)
             self.assertTrue(preview['canExecute'], preview)
             operation_id = worker.request('save.execute', {'planId': preview['planId']})['result']['operationId']
             observed_copy = False
@@ -912,8 +1020,8 @@ class WorkerTests(unittest.TestCase):
                 stream.seek(-len(end_marker), 2)
                 self.assertEqual(end_marker, stream.read())
             self.assertEqual(last_bytes, videos[2].read_bytes())
-            self.assertFalse((videos[1].parent / 'DEMO-371').exists())
-            self.assertFalse((videos[2].parent / 'DEMO-372').exists())
+            self.assertFalse((Path(copy_options.get('customRootDirectory', videos[1].parent)) / 'DEMO-371').exists())
+            self.assertFalse((Path(copy_options.get('customRootDirectory', videos[2].parent)) / 'DEMO-372').exists())
 
     def test_24_async_preview_returns_owned_revisioned_plan(self):
         with Worker(self.temp.name) as worker:
@@ -956,6 +1064,10 @@ class WorkerTests(unittest.TestCase):
 
 
     def test_26_batch_late_source_change_retains_first_and_preserves_external_bytes(self):
+        copy_options = self.verified_copy_options()
+        # Windows denies writers while the source copy stream is open. The
+        # private target's verification is the first observable edit window.
+        edit_stage = 'VerifyingMovie' if os.name == 'nt' else 'CopyingMovie'
         with Worker(self.temp.name) as worker:
             videos = [self.make_media(f'latechange/{index}/DEMO-{400+index}.mp4', f'DEMO-{400+index}') for index in range(3)]
             first_bytes, last_bytes = videos[0].read_bytes(), videos[2].read_bytes()
@@ -963,7 +1075,7 @@ class WorkerTests(unittest.TestCase):
             with videos[1].open('r+b') as stream:
                 stream.truncate(512 * 1024 * 1024)
             jobs = [worker.get_job(job_id) for job_id in worker.import_paths(videos)['importedJobIds']]
-            plan = self.batch_preview(worker, jobs, targetMode='SourceNumberFolder', renameVideo=True)
+            plan = self.batch_preview(worker, jobs, **copy_options, renameVideo=True)
             self.assertTrue(plan['canExecute'], plan)
             operation_id = worker.request('save.execute', {'planId': plan['planId']})['result']['operationId']
             observed_copy = False
@@ -972,7 +1084,7 @@ class WorkerTests(unittest.TestCase):
                 status = worker.request('operations.get', {'operationId': operation_id})['result']
                 observed_copy = any(event.get('params', {}).get('operationId') == operation_id
                     and event.get('params', {}).get('details', {}).get('jobId') == jobs[1]['jobId']
-                    and event.get('params', {}).get('phase') == 'CopyingMovie'
+                    and event.get('params', {}).get('phase') == edit_stage
                     and event.get('params', {}).get('details', {}).get('completedBytes', 0) > 0 for event in worker.events)
                 if observed_copy or status['status'] != 'running':
                     break
@@ -1241,7 +1353,7 @@ class WorkerTests(unittest.TestCase):
             self.reason(worker.request('artwork.prepareTrash', params), 'ARTWORK_NOT_LOCAL')
             poster = video.with_name(video.stem + '-poster.png'); original = poster.read_bytes()
             outside = Path(self.temp.name) / 'unrelated-image.png'; outside.write_bytes(original)
-            poster.unlink(); poster.symlink_to(outside)
+            poster.unlink(); symlink_or_skip(poster, outside)
             params['artworkId'] = 'local-poster'
             self.assertIn('error', worker.request('artwork.prepareTrash', params))
             self.assertTrue(outside.is_file()); self.assertEqual(original, outside.read_bytes())
@@ -1453,14 +1565,14 @@ class WorkerTests(unittest.TestCase):
             self.reason(response, 'SOURCE_CHANGED')
             self.assertEqual(external, nfo.read_text())
             # Fresh whole-queue protection must see an alias added in an unselected job's folder.
-            alias = first.parent / 'alias.nfo'; alias.symlink_to(nfo.resolve())
+            alias = first.parent / 'alias.nfo'; symlink_or_skip(alias, nfo.resolve())
             other = jobs['DEMO-002']
             response = worker.request('save.preview', {'jobId': other['jobId'], 'expectedReviewRevision': other['reviewRevision'], 'options': {'overwriteExisting': True}})
             self.assertIn('error', response, response)
             self.assertEqual(external, nfo.read_text())
             alias.unlink()
             outside = Path(self.temp.name) / 'outside.nfo'; outside.write_text('<movie><unknown>KEEP OUTSIDE</unknown></movie>')
-            nfo.unlink(); nfo.symlink_to(outside)
+            nfo.unlink(); symlink_or_skip(nfo, outside)
             current = worker.get_job(jobs['DEMO-001']['jobId'])
             response = worker.request('save.preview', {'jobId': current['jobId'], 'expectedReviewRevision': current['reviewRevision'], 'options': {'overwriteExisting': True}})
             self.reason(response, 'SOURCE_CHANGED')
@@ -1485,7 +1597,7 @@ class WorkerTests(unittest.TestCase):
                     unrelated_before = {path.name: path.read_bytes() for path in unrelated.iterdir()}
                     preserved = video.parent.with_name('preserved-original')
                     video.parent.rename(preserved)
-                    video.parent.symlink_to(unrelated.resolve(), target_is_directory=True)
+                    symlink_or_skip(video.parent, unrelated.resolve(), directory=True)
                     response = worker.request('save.preview', {'jobId': job['jobId'], 'expectedReviewRevision': job['reviewRevision'], 'options': {'overwriteExisting': True}})
                     self.reason(response, 'SOURCE_CHANGED')
                     self.assertEqual(job['reviewRevision'], worker.get_job(job['jobId'])['reviewRevision'])
@@ -1501,7 +1613,7 @@ class WorkerTests(unittest.TestCase):
                     preserved.rename(video.parent)
                     original_video = video.with_suffix('.original')
                     video.rename(original_video)
-                    video.symlink_to((unrelated / video.name).resolve())
+                    symlink_or_skip(video, (unrelated / video.name).resolve())
                     response = worker.request('save.preview', {'jobId': job['jobId'], 'expectedReviewRevision': job['reviewRevision'], 'options': {'overwriteExisting': True}})
                     self.reason(response, 'SOURCE_CHANGED')
                     self.assertEqual(job['reviewRevision'], worker.get_job(job['jobId'])['reviewRevision'])
@@ -1710,20 +1822,27 @@ class WorkerTests(unittest.TestCase):
             readable = root / 'readable' / 'TEST-910.mp4'
             readable.parent.mkdir(parents=True); readable.write_bytes(b'SYNTHETIC VIDEO')
             denied = root / ('permission-' + 'x' * 80)
-            denied.mkdir(); (denied / 'TEST-911.mp4').write_bytes(b'UNREADABLE SYNTHETIC VIDEO')
             missing = root / ('missing-' + 'y' * 160)
-            denied.chmod(0)
+            if os.name != 'nt':
+                denied.mkdir(); (denied / 'TEST-911.mp4').write_bytes(b'UNREADABLE SYNTHETIC VIDEO')
+                denied.chmod(0)
             try:
                 result = worker.import_paths([root, missing])
                 self.assertEqual(1, len(result['importedJobIds']), result)
                 diagnostics = result['diagnostics']
-                blocked = next(d for d in diagnostics if Path(d['path']).name == denied.name)
                 absent = next(d for d in diagnostics if Path(d['path']).name == missing.name)
-                self.assertEqual('AccessDenied', blocked['kind']); self.assertTrue(blocked['message'])
                 self.assertEqual('PathUnavailable', absent['kind'])
-                self.assertEqual(str(denied), blocked['path']); self.assertEqual(str(missing), absent['path'])
-                self.assertIn(str(denied), '\n'.join(result['warnings']))
-            finally: denied.chmod(0o700)
+                self.assertEqual(str(missing), absent['path'])
+                with self.subTest(diagnostic='AccessDenied'):
+                    if os.name == 'nt':
+                        self.skipTest('The chmod(0) denial fixture requires Unix permissions')
+                    blocked = next(d for d in diagnostics if Path(d['path']).name == denied.name)
+                    self.assertEqual('AccessDenied', blocked['kind']); self.assertTrue(blocked['message'])
+                    self.assertEqual(str(denied), blocked['path'])
+                    self.assertIn(str(denied), '\n'.join(result['warnings']))
+            finally:
+                if os.name != 'nt':
+                    denied.chmod(0o700)
 
     def test_52_R06_R09_stale_or_canceled_remote_dimensions_cannot_replace_current_job_quality(self):
         entered = threading.Event(); release = threading.Event(); image = synthetic_png(800, 535)
@@ -1832,9 +1951,9 @@ class WorkerTests(unittest.TestCase):
                         st = second.stat(); replacement = folder / 'replacement'
                         replacement.write_bytes(second.read_bytes()); os.utime(replacement, ns=(st.st_atime_ns, st.st_mtime_ns)); replacement.replace(second)
                     elif mutation == 'symlink':
-                        other = root / 'other.mp4'; other.write_bytes(second.read_bytes()); second.unlink(); second.symlink_to(other)
+                        other = root / 'other.mp4'; other.write_bytes(second.read_bytes()); second.unlink(); symlink_or_skip(second, other)
                     elif mutation == 'ancestor':
-                        moved = root / 'moved'; folder.rename(moved); folder.symlink_to(moved, target_is_directory=True)
+                        moved = root / 'moved'; folder.rename(moved); symlink_or_skip(folder, moved, directory=True)
                     else: second.unlink()
                     done = worker.confirm_discovery(discovery, [i['itemId'] for i in discovery['items']])
                     self.assertEqual('failed', done['status']); self.assertEqual('SOURCE_CHANGED', done['error']['data']['reason'])
@@ -1893,6 +2012,31 @@ class ProviderWorkerTests(unittest.TestCase):
         self.worker = Worker(self.temp.name, executable=SEARCH_TEST_HOST)
         self.addCleanup(self.worker.close)
 
+    def test_87_observer_waits_for_the_same_transaction_then_resumes_without_restart(self):
+        _, job = self.worker.import_video()
+        job = self.worker.edit(job, {'title': 'Observer fixture'})
+        plan = self.worker.preview(job)
+        with Worker(self.temp.name) as other:
+            _, pending = other.import_video('another/DEF-002.mp4', nfo=None)
+            self.configure(holdCleanup=True)
+            operation = self.worker.request('save.execute', {'planId': plan['planId']})['result']['operationId']
+            try:
+                self.wait_requests(kind='cleanupWaiting')
+                row = other.request('recovery.list')['result']['records'][0]
+                self.assertEqual('inProgress', row['status'])
+                self.assertTrue(row['blocksSaving'])
+                WorkerTests.reason(self, other.request('save.preview', {'jobId': pending['jobId'],
+                    'expectedReviewRevision': pending['reviewRevision']}), 'RECOVERY_REQUIRED')
+            finally:
+                self.configure(holdCleanup=False)
+            self.assertEqual('completed', self.worker.operation(operation)['result']['outcome'])
+            self.assertEqual([], other.request('workspace.getSnapshot')['result']['recoveryWarnings'])
+            final = other.request('recovery.list')['result']['records'][0]
+            self.assertEqual(row['recordId'], final['recordId'])
+            self.assertEqual('completed', final['status'])
+            self.assertFalse(final['blocksSaving'])
+            self.assertTrue(other.preview(pending)['canExecute'])
+
     def test_86_recovery_retains_committed_evidence_after_postcommit_output_change(self):
         video, job = self.worker.import_video()
         original_video = video.read_bytes()
@@ -1910,6 +2054,9 @@ class ProviderWorkerTests(unittest.TestCase):
         journal = next(self.worker.data.glob('recovery/*.json'))
         record = json.loads(journal.read_text())
         expected = Path(str(output) + '.fixture-original').read_bytes()
+        movie = next(item for item in record['afterFiles'] if item['path'] == current['videoPaths'][0])
+        self.assertTrue(movie['exists'])
+        self.assertEqual(hashlib.sha256(original_video).hexdigest().upper(), movie['hash'])
         after = next(item for item in record['afterFiles'] if Path(item['path']) == output)
         self.assertEqual(hashlib.sha256(expected).hexdigest().upper(), after['hash'])
         self.assertEqual(len(expected), after['length'])
@@ -1973,6 +2120,40 @@ class ProviderWorkerTests(unittest.TestCase):
         response = self.worker.request('jobs.retryFailedSources' if retry else 'jobs.search', {'jobId': job['jobId'], 'sourceMode': mode})
         self.assertIn('result', response, response)
         return self.worker.operation(response['result']['operationId'])
+
+    def test_90_direct_import_discards_a_changed_batch_and_rechecks_concurrent_duplicates(self):
+        folder = Path(self.temp.name) / 'direct-import'; folder.mkdir()
+        videos = [folder / f'TEST-{901+i}.mp4' for i in range(2)]
+        for path in videos: path.write_bytes(b'SYNTHETIC DIRECT IMPORT')
+        params = {'paths': [str(folder)], 'recursive': False}
+        self.configure(holdSidecarInventory=True, sidecarInventoryPhase='importInputs', resetRequests=True)
+        first = self.worker.request('workspace.importInputs', params)['result']['operationId']
+        try:
+            self.wait_requests(kind='sidecarInventoryCaptured')
+            videos[0].with_suffix('.nfo').write_text('<movie><id>TEST-901</id><title>Late metadata</title></movie>')
+        finally:
+            self.configure(holdSidecarInventory=False)
+        rejected = self.worker.operation(first)
+        self.assertEqual('completed', rejected['status'])
+        self.assertTrue(rejected['result']['warnings'])
+        self.assertEqual([], rejected['result']['importedJobIds'])
+        self.assertEqual([], self.worker.request('workspace.getSnapshot')['result']['jobs'])
+
+        self.configure(holdSidecarInventory=True, sidecarInventoryPhase='importInputs', resetRequests=True)
+        operations = [self.worker.request('workspace.importInputs', params)['result']['operationId'] for _ in range(2)]
+        try:
+            self.wait_requests(2, kind='sidecarInventoryCaptured')
+        finally:
+            self.configure(holdSidecarInventory=False)
+        results = [self.worker.operation(op)['result'] for op in operations]
+        self.assertEqual([0, 2], sorted(len(row['importedJobIds']) for row in results))
+        imported = [job_id for row in results for job_id in row['importedJobIds']]
+        self.assertCountEqual(imported, [job_id for row in results for job_id in row['duplicateJobIds']])
+        self.assertEqual(2, len(self.requests('sidecarInventoryCaptured')))
+        jobs = self.worker.request('workspace.getSnapshot')['result']['jobs']
+        self.assertEqual(2, len(jobs))
+        self.assertIn('Late metadata', [job['metadata']['title'] for job in jobs])
+        self.assertTrue(all(path.read_bytes() == b'SYNTHETIC DIRECT IMPORT' for path in videos))
 
     def test_75_reused_preview_inventory_rejects_late_unselected_sidecar_without_publishing(self):
         media = [self.worker.import_video(f'inventory-preview/TEST-{801+i}.mp4', nfo=None) for i in range(2)]

@@ -73,6 +73,7 @@ sealed class FixedHttp : HttpMessageHandler
     private R18RequestScheduler _scheduler;
     private bool _holdScheduler;
     private bool _cleanupFailure;
+    private TaskCompletionSource? _cleanupGate;
     private string? _alterCommittedNfoDuringCleanup;
     private string[] _discoveryReadFailures = [];
     private bool _holdDiscovery;
@@ -96,8 +97,15 @@ sealed class FixedHttp : HttpMessageHandler
         lock (_gate) _clients.Add(client);
         return source switch { "libredmm" => new LibreDmmClient(client), "r18dev" => new R18DevClient(client, _scheduler), _ => throw new ArgumentException(source) };
     }
-    public FileOrganizationService CreateOrganization(OutputService output) => new(output, path =>
+    public FileOrganizationService CreateOrganization(OutputService output) => new(output, async path =>
     {
+        Task? gate;
+        lock (_gate)
+        {
+            gate = _cleanupGate?.Task;
+            if (gate is not null) _requests.Add(new { kind = "cleanupWaiting" });
+        }
+        if (gate is not null) await gate.WaitAsync(TimeSpan.FromSeconds(20));
         lock (_gate)
         {
             if (_alterCommittedNfoDuringCleanup is { } nfo && File.Exists(nfo))
@@ -107,9 +115,9 @@ sealed class FixedHttp : HttpMessageHandler
                 File.WriteAllText(nfo, "SYNTHETIC EXTERNAL EDIT AFTER COMMIT");
                 _requests.Add(new { kind = "committedNfoAltered", path = nfo });
             }
-            if (_cleanupFailure) return Task.FromResult<TemporaryCleanupIssue?>(new(path, "Synthetic cleanup access denied; original error retained."));
+            if (_cleanupFailure) return new TemporaryCleanupIssue(path, "Synthetic cleanup access denied; original error retained.");
         }
-        return TemporaryDirectoryCleanup.TryDeleteAsync(path);
+        return await TemporaryDirectoryCleanup.TryDeleteAsync(path);
     });
     public DateTimeOffset UtcNow() { lock (_gate) return _now; }
     public async Task<MovieInputDiscoveryResult> Discover(IEnumerable<string> inputs, bool recursive, CancellationToken token)
@@ -172,6 +180,11 @@ sealed class FixedHttp : HttpMessageHandler
             if (p.TryGetProperty("advanceSeconds", out var advance)) _now += TimeSpan.FromSeconds(advance.GetDouble());
             if (p.TryGetProperty("holdScheduler", out var hold)) _holdScheduler = hold.GetBoolean();
             if (p.TryGetProperty("cleanupFailure", out var cleanup)) _cleanupFailure = cleanup.GetBoolean();
+            if (p.TryGetProperty("holdCleanup", out var holdCleanup))
+            {
+                if (holdCleanup.GetBoolean()) _cleanupGate ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+                else { _cleanupGate?.TrySetResult(); _cleanupGate = null; }
+            }
             if (p.TryGetProperty("alterCommittedNfoDuringCleanup", out var alterCommitted))
             {
                 var path = alterCommitted.ValueKind == JsonValueKind.Null ? null : alterCommitted.GetString();
@@ -184,7 +197,7 @@ sealed class FixedHttp : HttpMessageHandler
             if (p.TryGetProperty("sidecarInventoryPhase", out var inventoryPhase))
             {
                 _sidecarInventoryPhase = inventoryPhase.ValueKind == JsonValueKind.Null ? null : inventoryPhase.GetString();
-                if (_sidecarInventoryPhase is not (null or "importDiscovery" or "save.preview")) throw new ArgumentException("Unknown sidecar inventory phase.");
+                if (_sidecarInventoryPhase is not (null or "importDiscovery" or "importInputs" or "save.preview")) throw new ArgumentException("Unknown sidecar inventory phase.");
             }
             if (p.TryGetProperty("holdDiscovery", out var discoveryHold)) _holdDiscovery = discoveryHold.GetBoolean();
             if (p.TryGetProperty("discoveryDelayMilliseconds", out var discoveryDelay)) _discoveryDelayMilliseconds = discoveryDelay.GetInt32();

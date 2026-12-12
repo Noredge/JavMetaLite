@@ -272,7 +272,7 @@ internal static partial class Program
         var video = temp.Write("source/DEMO-128.mp4", new string('k', 2 * 1024 * 1024));
         var before = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(video)));
         var metadata = new MovieMetadata { Id = "DEMO-128", Title = "Synthetic cancellation" };
-        var plan = FileOrganizationService.BuildPlan(video, metadata, NfoOnly, new(true, true));
+        var plan = CopyFixture(FileOrganizationService.BuildPlan(video, metadata, NfoOnly, new(true, true)));
         using var cancellation = new CancellationTokenSource();
         using var output = new OutputService(Images);
         var service = new FileOrganizationService(output, path => Task.FromResult<TemporaryCleanupIssue?>(new(path, "Injected cleanup I/O failure")));

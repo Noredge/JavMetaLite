@@ -111,10 +111,17 @@ internal sealed partial class Workspace
             var service = _organizationFactory(output);
             var progress = new SynchronousProgress<FileTransactionProgress>(stage =>
             {
-                journal.Phase = stage.Stage.ToString();
-                if (stage.TemporaryPath is { } temp && !journal.TemporaryPaths.Contains(temp)) journal.TemporaryPaths.Add(temp);
-                WriteJournal(journalPath, journal);
-                Progress(op, stage.Stage.ToString(), new { jobId = entry.Id, currentIndex = Array.IndexOf(preview.Items, item) + 1,
+                var phase = stage.Stage.ToString();
+                var changed = journal.Phase != phase;
+                journal.Phase = phase;
+                if (stage.TemporaryPath is { } temp && !journal.TemporaryPaths.Contains(temp))
+                {
+                    journal.TemporaryPaths.Add(temp);
+                    changed = true;
+                }
+                // Byte counts are sent to the UI, but aren't part of the durable journal.
+                if (changed) WriteJournal(journalPath, journal);
+                Progress(op, phase, new { jobId = entry.Id, currentIndex = Array.IndexOf(preview.Items, item) + 1,
                     totalJobs = preview.Items.Length, completedBytes = stage.BytesProcessed, totalBytes = stage.TotalBytes });
             });
             committedResult = await service.ExecuteAsync(item.Plan, entry.Job.Metadata, item.Plan.SaveOptions.OverwriteExisting, token, progress);
@@ -250,6 +257,13 @@ internal sealed partial class Workspace
     private static FileStamp[] BuildRecoveryAfter(PreviewItem item, FileStamp[] before, OrganizedSaveResult saved)
     {
         var result = new List<FileStamp>();
+        var comparer = FileSystemPathSemantics.PathComparer;
+        // A same-volume rename retains the file itself. Core need not hash
+        // that video again: its validated source stamp follows it to the target.
+        var renamed = item.Plan.VideoTransfers.Where(video => !item.Plan.RequiresVerifiedVideoCopy &&
+                !comparer.Equals(video.SourcePath, video.TargetPath))
+            .ToDictionary(video => video.TargetPath,
+                video => before.Single(stamp => comparer.Equals(stamp.Path, video.SourcePath)), comparer);
         foreach (var stamp in before)
         {
             // All these names were canonicalized by the frozen plan. Compare their
@@ -259,6 +273,7 @@ internal sealed partial class Workspace
             var retired = item.Plan.SourcePathsToRetire.Any(path => FileSystemPathSemantics.PathComparer.Equals(path, stamp.Path)) ||
                 item.Plan.VideoTransfers.Any(video => !FileSystemPathSemantics.PathComparer.Equals(video.SourcePath, video.TargetPath) && FileSystemPathSemantics.PathComparer.Equals(video.SourcePath, stamp.Path));
             var expected = committed is not null ? new FileStamp(stamp.Path, true, committed.Length, committed.WriteTicks, committed.Sha256)
+                : renamed.TryGetValue(stamp.Path, out var source) ? source with { Path = stamp.Path }
                 : retired ? new FileStamp(stamp.Path, false, 0, 0, null) : stamp;
             // Hashes originate from Core's private staged output / verified video
             // copy, never from bytes an external editor could replace after commit.
