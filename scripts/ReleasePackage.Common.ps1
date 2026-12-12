@@ -14,7 +14,7 @@ function Get-ReleaseIdentity {
     }
     $projectVersion = $versionNode.InnerText.Trim()
     if ($projectVersion -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$') {
-        throw "The app Version must be a semantic version, for example 1.2.0-preview.43."
+        throw "The app Version must be a semantic version, for example 1.4.0 or 1.4.0-rc.1."
     }
     if (-not [string]::IsNullOrWhiteSpace($RequestedVersion) -and $RequestedVersion -cne $projectVersion) {
         throw "Requested package version '$RequestedVersion' does not match app version '$projectVersion'."

@@ -33,6 +33,7 @@ public partial class BatchSavePreviewWindow : Window
         WindowVisualTheme.Attach(this);
         Items = items;
         Issues = issues;
+        SavePreviewWindow.ShowTransferSummary(TransferSummary, items.Select(item => item.Plan));
         PlansList.ItemsSource = items.Select(CreateGroup).ToArray();
         IssuesList.ItemsSource = issues.Select(CreateIssueRow).ToArray();
         IssuesPanel.Visibility = issues.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -58,12 +59,7 @@ public partial class BatchSavePreviewWindow : Window
         if (_hasBlockingConflicts)
         {
             WarningPanel.Visibility = Visibility.Visible;
-            WarningPanel.Background = new System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(57, 25, 29));
-            WarningPanel.BorderBrush = new System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(133, 54, 61));
-            WarningText.Foreground = new System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(255, 157, 166));
+            WindowVisualTheme.ApplyNotice(WarningPanel, WarningText, error: true);
             WarningText.Text = LocalizationService.Get("BatchPreview.Blocked");
             OverwriteConfirmCheckBox.Visibility = Visibility.Collapsed;
             ConfirmButton.IsEnabled = false;
@@ -104,40 +100,17 @@ public partial class BatchSavePreviewWindow : Window
         $"{item.Job.Metadata.Id} · {item.Job.FileName}",
         item.Plan.SourceVideoPath,
         item.Plan.TargetVideoPath,
-        item.Plan.Changes.Select(change => new BatchChangeRow(
-            LocalizeAction(change.Kind),
-            change.SourcePath is null
-                ? change.DestinationPath
-                : $"{change.SourcePath}  →  {change.DestinationPath}")).ToArray());
+        item.Plan.Changes.Select(change => SaveChangeRow.Create(change)).ToArray());
 
     private static BatchIssueRow CreateIssueRow(BatchSavePreviewIssue issue) => new(
         $"{issue.Job.Metadata.Id} · {issue.Job.FileName}",
         issue.Message);
 
-    private static string LocalizeAction(PlannedChangeKind kind) =>
-        LocalizationService.Get(kind switch
-        {
-            PlannedChangeKind.CreateFolder => "Preview.Action.CreateFolder",
-            PlannedChangeKind.MoveVideo => "Preview.Action.MoveVideo",
-            PlannedChangeKind.RenameVideo => "Preview.Action.RenameVideo",
-            PlannedChangeKind.MoveAndRenameVideo => "Preview.Action.MoveAndRename",
-            PlannedChangeKind.CopyAndVerifyVideo => "Preview.Action.CopyVerify",
-            PlannedChangeKind.CopyVideo => "Preview.Action.CopyFast",
-            PlannedChangeKind.UpdateFile => "Preview.Action.Update",
-            PlannedChangeKind.KeepFile => "Preview.Action.Keep",
-            PlannedChangeKind.ReplaceImage => "Preview.Action.ReplaceImage",
-            PlannedChangeKind.OverwriteFile => "Preview.Action.Overwrite",
-            PlannedChangeKind.RemoveFile => "Preview.Action.Remove",
-            _ => "Preview.Action.Generate"
-        });
-
     private sealed record BatchPlanGroup(
         string Header,
         string SourcePath,
         string TargetPath,
-        IReadOnlyList<BatchChangeRow> Changes);
+        IReadOnlyList<SaveChangeRow> Changes);
 
     private sealed record BatchIssueRow(string Header, string Message);
-
-    private sealed record BatchChangeRow(string Action, string Path);
 }

@@ -8,10 +8,15 @@ internal static class Program
     {
         if (args.FirstOrDefault() == "--save-performance")
             return await SavePerformance.RunAsync(args.Skip(1).ToArray());
+        if (args.FirstOrDefault() == "--transfer-performance")
+            return await TransferPerformance.RunAsync(args.Skip(1).ToArray());
+        if (args.FirstOrDefault() == "--volume-pair")
+            return await VolumePairTests.RunAsync(args.Skip(1).ToArray());
         IReadOnlyList<RegressionTestCase> tests = FileOrganizationRegressionTests.All
             .Concat(OutputDownloadRegressionTests.All).Concat(FileSharingRegressionTests.All)
             .Concat(LocalSampleSafetyRegressionTests.All).Concat(FolderSidecarRegressionTests.All)
-            .Concat(TemporaryCleanupRegressionTests.All).Concat(ConfirmedPartsRegressionTests.All).ToArray();
+            .Concat(TemporaryCleanupRegressionTests.All).Concat(ConfirmedPartsRegressionTests.All)
+            .Concat(SaveSafetyRegressionTests.All).ToArray();
         if (args.Contains("--list", StringComparer.OrdinalIgnoreCase))
         {
             foreach (var test in tests)

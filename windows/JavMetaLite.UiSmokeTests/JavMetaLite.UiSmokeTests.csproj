@@ -11,5 +11,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\JavMetaLite.App\JavMetaLite.App.csproj" />
+    <Compile Include="..\JavMetaLite.RegressionTests\GatedDownloadHandler.cs" Link="GatedDownloadHandler.cs" />
   </ItemGroup>
 </Project>

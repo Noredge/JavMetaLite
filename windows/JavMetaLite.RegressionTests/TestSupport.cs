@@ -13,9 +13,10 @@ internal sealed record RegressionTestCase(string Category, string Name, Func<Tas
 
 internal sealed class TestWorkspace : IDisposable
 {
-    public TestWorkspace(string name)
+    public TestWorkspace(string name, string? parent = null)
     {
-        Root = Path.Combine(Path.GetTempPath(), $"JavMetaLite.Regression.{name}.{Guid.NewGuid():N}");
+        Root = Path.GetFullPath(Path.Combine(parent ?? Path.GetTempPath(), $"JavMetaLite.Regression.{name}.{Guid.NewGuid():N}"));
+        if (Directory.Exists(Root)) throw new IOException("Test directory already exists.");
         Directory.CreateDirectory(Root);
         AppLog.ConfigureDirectory(Path.Combine(Root, "logs"));
     }
@@ -55,6 +56,7 @@ internal sealed class TestWorkspace : IDisposable
         AppLog.ConfigureDirectory(null);
         if (Directory.Exists(Root))
         {
+            if (new DirectoryInfo(Root).LinkTarget is not null) throw new IOException("Test root was replaced.");
             Directory.Delete(Root, true);
         }
     }

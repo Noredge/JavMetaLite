@@ -101,13 +101,51 @@ public static class ArtworkLocationHelper
         return new ValidatedLocalImage(bytes, dimensions.Width, dimensions.Height);
     }
 
+    // ResponseHeadersRead ends HttpClient's timeout at the headers. The same
+    // deadline and byte limit must cover both preview and final image bodies.
+    internal static async Task<byte[]> DownloadCandidateAsync(HttpClient client, string candidate,
+        CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(client.Timeout == Timeout.InfiniteTimeSpan ? TimeSpan.FromSeconds(45) : client.Timeout);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, candidate);
+            if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) &&
+                (uri.Host.EndsWith(".dmm.co.jp", StringComparison.OrdinalIgnoreCase) ||
+                 uri.Host.EndsWith(".dmm.com", StringComparison.OrdinalIgnoreCase)))
+                request.Headers.Referrer = new Uri("https://www.dmm.co.jp/");
+
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+                .ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            var mediaType = response.Content.Headers.ContentType?.MediaType;
+            if (!string.IsNullOrWhiteSpace(mediaType) &&
+                !mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) &&
+                !mediaType.Equals("application/octet-stream", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("图片地址没有返回图片。");
+            if (response.Content.Headers.ContentLength > MaximumLocalImageBytes)
+                throw new InvalidDataException("Image exceeds the encoded byte limit.");
+            await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
+            var bytes = await ReadBoundedImageAsync(stream, deadline.Token).ConfigureAwait(false);
+            deadline.Token.ThrowIfCancellationRequested();
+            if (bytes.Length < 128)
+                throw new InvalidDataException("下载到的图片太小，可能是网站错误页面。");
+            return bytes;
+        }
+        catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new IOException("Image response exceeded the download deadline.", error);
+        }
+    }
+
     internal static async Task<byte[]> ReadBoundedImageAsync(Stream stream, CancellationToken cancellationToken)
     {
         using var output = new MemoryStream();
         var buffer = new byte[81920];
         while (true)
         {
-            var read = await stream.ReadAsync(buffer, cancellationToken);
+            var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
             if (read == 0) break;
             if (output.Length + read > MaximumLocalImageBytes)
                 throw new InvalidDataException("Image exceeds the encoded byte limit.");

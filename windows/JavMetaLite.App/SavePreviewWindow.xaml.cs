@@ -1,6 +1,6 @@
 using System.IO;
 using System.Windows;
-using System.Windows.Media;
+using System.Windows.Controls;
 using JavMetaLite.Core.Models;
 
 namespace JavMetaLite.App;
@@ -14,22 +14,52 @@ public partial class SavePreviewWindow : Window
         InitializeComponent();
         WindowVisualTheme.Attach(this);
         _plan = plan;
+        ShowTransferSummary(TransferSummary, [plan]);
         SourcePathTextBox.Text = plan.SourceVideoPath;
         TargetPathTextBox.Text = plan.TargetVideoPath;
-        ChangesList.ItemsSource = plan.Changes.Select(CreateRow).ToArray();
+        ChangesList.ItemsSource = plan.Changes.Select(change =>
+            SaveChangeRow.Create(change, LocalizeDescription(change))).ToArray();
         ConfigureWarnings();
     }
 
     public bool AllowOverwrite { get; private set; }
+
+    internal static void ShowTransferSummary(TextBlock label, IEnumerable<SavePlan> plans)
+    {
+        // Use the reviewed sizes. Don't open the videos again from the UI thread.
+        double full = 0, fast = 0;
+        foreach (var plan in plans.Where(p => p.RequiresVerifiedVideoCopy))
+        {
+            if (plan.OrganizationOptions.CrossVolumeVerification == CrossVolumeVerificationMode.FullSha256)
+                full += plan.CrossVolumeVideoBytes;
+            else
+                fast += plan.CrossVolumeVideoBytes;
+        }
+
+        var parts = new List<string>(2);
+        if (full > 0) parts.Add($"SHA-256 · {Size(full)}");
+        if (fast > 0) parts.Add($"{LocalizationService.Get("Preview.Action.CopyFast")} · {Size(fast)}");
+        label.Text = string.Join("    ", parts);
+        label.Visibility = parts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        label.SetResourceReference(TextBlock.ForegroundProperty, fast > 0 ? "BatchSourceWarningBrush" : "AccentTextBrush");
+        label.SetResourceReference(ToolTipProperty, fast > 0 ? "Main.FastCopy" : "Main.SafeCopy");
+
+        static string Size(double bytes) => bytes switch
+        {
+            >= 1L << 40 => $"{bytes / (1L << 40):0.##} TiB",
+            >= 1L << 30 => $"{bytes / (1L << 30):0.##} GiB",
+            >= 1L << 20 => $"{bytes / (1L << 20):0.##} MiB",
+            >= 1024 => $"{bytes / 1024:0.##} KiB",
+            _ => $"{bytes:0} B"
+        };
+    }
 
     private void ConfigureWarnings()
     {
         if (_plan.HasBlockingConflicts)
         {
             WarningPanel.Visibility = Visibility.Visible;
-            WarningPanel.Background = new SolidColorBrush(Color.FromRgb(57, 25, 29));
-            WarningPanel.BorderBrush = new SolidColorBrush(Color.FromRgb(133, 54, 61));
-            WarningText.Foreground = new SolidColorBrush(Color.FromRgb(255, 157, 166));
+            WindowVisualTheme.ApplyNotice(WarningPanel, WarningText, error: true);
             WarningText.Text = string.Join(
                 Environment.NewLine,
                 _plan.BlockingConflicts.Select(LocalizeBlockingConflict));
@@ -89,40 +119,6 @@ public partial class SavePreviewWindow : Window
         DialogResult = true;
     }
 
-    private static PreviewRow CreateRow(PlannedFileChange change)
-    {
-        var (action, background, foreground) = change.Kind switch
-        {
-            PlannedChangeKind.CreateFolder => (LocalizationService.Get("Preview.Action.CreateFolder"), "#193A2A", "#72E3A6"),
-            PlannedChangeKind.MoveVideo => (LocalizationService.Get("Preview.Action.MoveVideo"), "#193152", "#8DB8FF"),
-            PlannedChangeKind.RenameVideo => (LocalizationService.Get("Preview.Action.RenameVideo"), "#193152", "#8DB8FF"),
-            PlannedChangeKind.MoveAndRenameVideo => (LocalizationService.Get("Preview.Action.MoveAndRename"), "#193152", "#8DB8FF"),
-            PlannedChangeKind.CopyAndVerifyVideo => (LocalizationService.Get("Preview.Action.CopyVerify"), "#193152", "#8DB8FF"),
-            PlannedChangeKind.CopyVideo => (LocalizationService.Get("Preview.Action.CopyFast"), "#4A3218", "#FFD18A"),
-            PlannedChangeKind.UpdateFile => (LocalizationService.Get("Preview.Action.Update"), "#1B3C36", "#72E3C1"),
-            PlannedChangeKind.KeepFile => (LocalizationService.Get("Preview.Action.Keep"), "#252D38", "#A9B7C8"),
-            PlannedChangeKind.ReplaceImage => (LocalizationService.Get("Preview.Action.ReplaceImage"), "#4A3218", "#FFD18A"),
-            PlannedChangeKind.OverwriteFile => (LocalizationService.Get("Preview.Action.Overwrite"), "#4A3218", "#FFD18A"),
-            PlannedChangeKind.RemoveFile => (LocalizationService.Get("Preview.Action.Remove"), "#4A2025", "#FF9DA6"),
-            _ => (LocalizationService.Get("Preview.Action.Generate"), "#233044", "#B8CFF0")
-        };
-        if (change.IsBlocking)
-        {
-            action = LocalizationService.Get("Preview.Action.Conflict");
-            background = "#4A2025";
-            foreground = "#FF9DA6";
-        }
-
-        return new PreviewRow(
-            action,
-            LocalizeDescription(change),
-            change.SourcePath is null
-                ? change.DestinationPath
-                : $"{change.SourcePath}  →  {change.DestinationPath}",
-            new SolidColorBrush((Color)ColorConverter.ConvertFromString(background)),
-            new SolidColorBrush((Color)ColorConverter.ConvertFromString(foreground)));
-    }
-
     private static string LocalizeDescription(PlannedFileChange change)
     {
         var videoKey = change.Kind switch
@@ -161,6 +157,8 @@ public partial class SavePreviewWindow : Window
             return LocalizationService.Get(change.Kind switch
             {
                 PlannedChangeKind.RemoveFile => "Preview.Description.RemoveStill",
+                PlannedChangeKind.KeepFile when change.SourcePath is not null => "Preview.Description.MoveStill",
+                PlannedChangeKind.KeepFile => "Preview.Description.KeepStill",
                 PlannedChangeKind.ReplaceImage or PlannedChangeKind.OverwriteFile => "Preview.Description.ReplaceStill",
                 _ => "Preview.Description.GenerateStill"
             });
@@ -203,10 +201,11 @@ public partial class SavePreviewWindow : Window
         return change.Description;
     }
 
-    private static string LocalizeBlockingConflict(string conflict)
+    internal static string LocalizeBlockingConflict(string conflict)
     {
         var mappings = new (string Prefix, string Key)[]
         {
+            ("多部影片共用剧照目录，请使用独立的番号文件夹：", "Preview.Conflict.SharedStills"),
             ("无法原地编码 WebP 图片，请保留本地图片或保存到新目录：", "Preview.Conflict.WebPReplacement"),
             ("自定义目标根目录路径已被文件占用：", "Preview.Conflict.CustomRootFile"),
             ("自定义目标根目录当前不可用，程序不会自动创建该根目录：", "Preview.Conflict.CustomRootUnavailable"),
@@ -223,11 +222,4 @@ public partial class SavePreviewWindow : Window
 
         return conflict;
     }
-
-    private sealed record PreviewRow(
-        string Action,
-        string Description,
-        string Path,
-        Brush BadgeBackground,
-        Brush BadgeForeground);
 }

@@ -16,7 +16,10 @@ public enum ArtworkViewerItemKind
     Extrafanart
 }
 
-public sealed record ArtworkViewerLoadedImage(ImageSource Image, int PixelWidth, int PixelHeight);
+public sealed record ArtworkViewerLoadedImage(ImageSource Image, int PixelWidth, int PixelHeight)
+{
+    internal ViewedArtworkFile? ReviewedFile { get; init; }
+}
 
 public sealed class ArtworkViewerItem
 {
@@ -109,10 +112,12 @@ public sealed class ArtworkViewerItem
     public int PixelHeight { get; private set; }
 
     internal Task<ArtworkViewerLoadedImage>? LoadTask { get; set; }
+    internal ViewedArtworkFile? ReviewedFile { get; private set; }
 
     internal void SetLoadedImage(ArtworkViewerLoadedImage loaded)
     {
         Image = loaded.Image;
+        ReviewedFile = loaded.ReviewedFile;
         PixelWidth = loaded.PixelWidth;
         PixelHeight = loaded.PixelHeight;
     }
@@ -124,7 +129,9 @@ public partial class ArtworkViewerWindow : Window
     private readonly List<ArtworkViewerItem> _items;
     private readonly Func<ArtworkViewerItem, CancellationToken, Task<ArtworkViewerLoadedImage>>? _imageLoader;
     private readonly Func<IReadOnlyList<ArtworkViewerItem>, bool> _confirmLocalDeletion;
-    private readonly Action<string> _deleteLocalImage;
+    private readonly Action<string>? _deleteLocalImage;
+    private readonly IReadOnlyList<string> _moviePaths;
+    private bool _deleting;
     private readonly List<string> _deletedLocalArtworkLocations = [];
     private readonly List<ArtworkSourceOption> _artworkSourceOptions = [];
     private readonly Dictionary<string, HashSet<string>> _sampleSelectionsBySource =
@@ -171,7 +178,8 @@ public partial class ArtworkViewerWindow : Window
         ArtworkViewerItemKind? initialKind = null,
         string? currentArtworkSourceName = null,
         Func<IReadOnlyList<ArtworkViewerItem>, bool>? confirmLocalDeletion = null,
-        Action<string>? deleteLocalImage = null)
+        Action<string>? deleteLocalImage = null,
+        IReadOnlyList<string>? moviePaths = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         if (items.Count == 0)
@@ -183,7 +191,8 @@ public partial class ArtworkViewerWindow : Window
         _imageLoader = imageLoader;
         _selectedArtworkSourceName = currentArtworkSourceName;
         _confirmLocalDeletion = confirmLocalDeletion ?? ConfirmLocalDeletionWithDialog;
-        _deleteLocalImage = deleteLocalImage ?? File.Delete;
+        _deleteLocalImage = deleteLocalImage;
+        _moviePaths = moviePaths?.ToArray() ?? [];
         var initialItem = items[Math.Clamp(initialIndex, 0, items.Count - 1)];
         InitializeComponent();
         WindowVisualTheme.Attach(this);
@@ -287,11 +296,12 @@ public partial class ArtworkViewerWindow : Window
             thumbnailContent.Children.Add(placeholder);
 
             CheckBox? selectionBox = null;
-            if (item.CanDeleteLocal || item.IsSelectableSample)
+            if (item.CanDeleteLocal || item.IsSelectableSample && !item.IsLocal)
             {
                 selectionBox = new CheckBox
                 {
                     IsChecked = item.CanDeleteLocal ? item.IsSelectedForDeletion : item.IsSelected,
+                    IsEnabled = !item.IsLocal || CanDelete(item),
                     Style = FindResource("ArtworkThumbnailCheckBox") as Style,
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Top,
@@ -423,24 +433,7 @@ public partial class ArtworkViewerWindow : Window
                 option.Name,
                 _selectedArtworkSourceName,
                 StringComparison.OrdinalIgnoreCase);
-            var sourceText = new TextBlock
-            {
-                Text = $"{(isSelected ? "✓ " : string.Empty)}{option.DisplayName}",
-                Foreground = new SolidColorBrush(Color.FromRgb(111, 168, 255)),
-                FontWeight = FontWeights.SemiBold
-            };
-            var header = new StackPanel();
-            header.Children.Add(sourceText);
-            if (!string.IsNullOrWhiteSpace(option.Description))
-            {
-                header.Children.Add(new TextBlock
-                {
-                    Text = option.Description,
-                    Foreground = new SolidColorBrush(Color.FromRgb(184, 197, 214)),
-                    FontSize = 11,
-                    Margin = new Thickness(0, 3, 0, 0)
-                });
-            }
+            var header = WindowVisualTheme.CandidateHeader(option.DisplayName, option.Description, isSelected);
 
             var menuItem = new MenuItem
             {
@@ -490,16 +483,41 @@ public partial class ArtworkViewerWindow : Window
 
     private void SelectNoLocal_Click(object sender, RoutedEventArgs e) => SetAllVisibleLocalSelected(false);
 
-    private void DeleteSelectedLocal_Click(object sender, RoutedEventArgs e)
-    {
-        var selectedItems = _items
-            .Where(item => item.CanDeleteLocal && item.IsSelectedForDeletion)
-            .ToArray();
-        if (selectedItems.Length == 0 || !_confirmLocalDeletion(selectedItems))
-        {
-            return;
-        }
+    private bool CanDelete(ArtworkViewerItem item) => item.CanDeleteLocal && (_deleteLocalImage is not null ||
+        _moviePaths.Count > 0 && item.ReviewedFile is { } file &&
+        string.Equals(file.Path, item.SourceLocation, StringComparison.OrdinalIgnoreCase));
 
+    private async void DeleteSelectedLocal_Click(object sender, RoutedEventArgs e)
+    {
+        var failures = await DeleteSelectedLocalAsync();
+        if (failures.Count > 0 && !_closed)
+        {
+            var dialog = new AppDialogWindow(
+                LocalizationService.Get("ArtworkViewer.DeleteLocalTitle"),
+                LocalizationService.Get("ArtworkViewer.DeleteLocalFailed", string.Join(Environment.NewLine, failures)),
+                LocalizationService.Get("Common.Close"),
+                showCancel: false, destructive: false) { Owner = this };
+            _ = dialog.ShowDialog();
+        }
+    }
+
+    internal async Task<IReadOnlyList<string>> DeleteSelectedLocalAsync()
+    {
+        if (_closed || _deleting) return [];
+        var selected = _visibleItems.Where(item => CanDelete(item) && item.IsSelectedForDeletion).ToArray();
+        if (selected.Length == 0 || !_confirmLocalDeletion(selected)) return [];
+        _deleting = true;
+        IsEnabled = false;
+        try { return await DeleteConfirmedAsync(selected); }
+        finally
+        {
+            _deleting = false;
+            IsEnabled = true;
+        }
+    }
+
+    private async Task<IReadOnlyList<string>> DeleteConfirmedAsync(IEnumerable<ArtworkViewerItem> selectedItems)
+    {
         var deletedItems = new List<ArtworkViewerItem>();
         var failures = new List<string>();
         foreach (var item in selectedItems)
@@ -512,7 +530,24 @@ public partial class ArtworkViewerWindow : Window
 
             try
             {
-                _deleteLocalImage(localPath);
+                if (_deleteLocalImage is not null)
+                    _deleteLocalImage(localPath);
+                else
+                {
+                    var result = await Task.Run(() => item.ReviewedFile!.Delete(_moviePaths,
+                        item.Kind == ArtworkViewerItemKind.Extrafanart));
+                    if (result != ViewedArtworkFile.Deletion.Deleted)
+                    {
+                        var key = result switch
+                        {
+                            ViewedArtworkFile.Deletion.Shared => "ArtworkViewer.SharedStill",
+                            ViewedArtworkFile.Deletion.Changed => "ArtworkViewer.FileChanged",
+                            _ => "ArtworkViewer.CannotVerify"
+                        };
+                        failures.Add($"{Path.GetFileName(localPath)} · {LocalizationService.Get(key)}");
+                        continue;
+                    }
+                }
                 if (!_deletedLocalArtworkLocations.Contains(localPath, StringComparer.OrdinalIgnoreCase))
                 {
                     _deletedLocalArtworkLocations.Add(localPath);
@@ -531,19 +566,7 @@ public partial class ArtworkViewerWindow : Window
             RemoveArtworkItems(deletedItems);
         }
 
-        if (failures.Count > 0)
-        {
-            var dialog = new AppDialogWindow(
-                LocalizationService.Get("ArtworkViewer.DeleteLocalTitle"),
-                LocalizationService.Get("ArtworkViewer.DeleteLocalFailed", string.Join(Environment.NewLine, failures)),
-                LocalizationService.Get("Common.Close"),
-                showCancel: false,
-                destructive: false)
-            {
-                Owner = this
-            };
-            _ = dialog.ShowDialog();
-        }
+        return failures;
     }
 
     private void RemoveArtworkItems(IReadOnlyCollection<ArtworkViewerItem> items)
@@ -622,6 +645,12 @@ public partial class ArtworkViewerWindow : Window
 
         _index = (_index + offset + _visibleItems.Count) % _visibleItems.Count;
         _ = RefreshImageAsync();
+    }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_deleting) e.Cancel = true;
     }
 
     protected override void OnClosed(EventArgs e)
@@ -773,7 +802,7 @@ public partial class ArtworkViewerWindow : Window
 
     private void RefreshPreloadProgress()
     {
-        PreloadProgressText.Visibility = _preloadTotal > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PreloadProgressText.Visibility = _preloadCompleted < _preloadTotal ? Visibility.Visible : Visibility.Collapsed;
         PreloadProgressText.Text = LocalizationService.Get(
             "ArtworkViewer.PreloadProgress",
             _preloadCompleted,
@@ -796,6 +825,14 @@ public partial class ArtworkViewerWindow : Window
             thumbnail.Image.Source = item.Image;
             thumbnail.Container.Width = GetThumbnailWidth(item);
             thumbnail.Placeholder.Visibility = Visibility.Collapsed;
+            if (item.IsLocal && thumbnail.SelectionBox is not null)
+            {
+                var canDelete = CanDelete(item);
+                thumbnail.SelectionBox.IsEnabled = canDelete;
+                // Loading an unselected thumbnail can only enable "Select all".
+                // Avoid recounting the entire filmstrip after each image.
+                if (canDelete) SelectAllLocalButton.IsEnabled = true;
+            }
         }
     }
 
@@ -826,7 +863,7 @@ public partial class ArtworkViewerWindow : Window
 
     private void SetAllVisibleLocalSelected(bool selected)
     {
-        foreach (var item in _visibleItems.Where(item => item.CanDeleteLocal))
+        foreach (var item in _visibleItems.Where(CanDelete))
         {
             item.IsSelectedForDeletion = selected;
         }
@@ -890,9 +927,13 @@ public partial class ArtworkViewerWindow : Window
         RefreshArtworkSourceSelector();
     }
 
+    // Local files alone have no pending selection to apply. Keep comparison controls
+    // when other sources exist, even if the current filter shows only local files.
+    private bool HasArtworkChoices => _artworkSourceOptions.Count > 1 || _items.Any(item => !item.IsLocal);
+
     private void RefreshArtworkSourceSelector()
     {
-        ArtworkSourceSelectorPanel.Visibility = _artworkSourceOptions.Count > 0
+        ArtworkSourceSelectorPanel.Visibility = _artworkSourceOptions.Count > 0 && HasArtworkChoices
             ? Visibility.Visible
             : Visibility.Collapsed;
         if (_artworkSourceOptions.Count == 0)
@@ -1067,7 +1108,7 @@ public partial class ArtworkViewerWindow : Window
         SampleSelectionSummaryText.Visibility = visibility;
         SelectAllSamplesButton.Visibility = visibility;
         SelectNoSamplesButton.Visibility = visibility;
-        ApplySelectionButton.Visibility = showOnlineSelection || _artworkSourceOptions.Count > 0
+        ApplySelectionButton.Visibility = showOnlineSelection || (_artworkSourceOptions.Count > 0 && HasArtworkChoices)
             ? Visibility.Visible
             : Visibility.Collapsed;
         SampleSelectionSummaryText.Text = LocalizationService.Get(
@@ -1081,7 +1122,8 @@ public partial class ArtworkViewerWindow : Window
         var localCount = _visibleItems.Count(item => item.IsLocal);
         var onlineCount = _visibleItems.Count - localCount;
         LocalThumbnailSection.Visibility = localCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-        var showEmptyOnlineSource = onlineCount == 0 && _artworkSourceOptions.Count > 0;
+        var showEmptyOnlineSource = onlineCount == 0 && _artworkSourceOptions.Count > 0 && HasArtworkChoices;
+        OnlineThumbnailStripBorder.Height = showEmptyOnlineSource ? double.NaN : LocalThumbnailStripBorder.Height;
         OnlineThumbnailSection.Visibility = onlineCount > 0 || showEmptyOnlineSource
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -1126,9 +1168,8 @@ public partial class ArtworkViewerWindow : Window
 
     private void RefreshLocalDeletionUi()
     {
-        var localCount = _visibleItems.Count(item => item.IsLocal);
-        var deletableCount = _visibleItems.Count(item => item.CanDeleteLocal);
-        var selectedCount = _items.Count(item => item.CanDeleteLocal && item.IsSelectedForDeletion);
+        var deletableCount = _visibleItems.Count(CanDelete);
+        var selectedCount = _visibleItems.Count(item => CanDelete(item) && item.IsSelectedForDeletion);
         SelectAllLocalButton.IsEnabled = deletableCount > 0;
         SelectNoLocalButton.IsEnabled = selectedCount > 0;
         DeleteSelectedLocalButton.IsEnabled = selectedCount > 0;

@@ -2718,6 +2718,7 @@ static async Task TestFileOrganization()
         AssertEqual("True", File.Exists(Path.Combine(expectedDirectory, "SNOS-255.nfo")).ToString());
         AssertEqual("True", result.VideoMoved.ToString());
 
+        metadata.Title = "覆盖后的标题";
         var overwritePlan = FileOrganizationService.BuildPlan(
             expectedVideoPath,
             metadata,
@@ -2735,7 +2736,7 @@ static async Task TestFileOrganization()
         }
         AssertEqual("True", refused.ToString());
 
-        metadata.Title = "覆盖后的标题";
+        metadata.Title = "预览后的编辑不能改变已审核的内容";
         var overwriteResult = await organizer.ExecuteAsync(overwritePlan, metadata, true);
         var nfo = XDocument.Load(overwriteResult.Outputs.NfoPath!);
         AssertEqual("SNOS-255 · 覆盖后的标题", nfo.Root?.Element("title")?.Value);

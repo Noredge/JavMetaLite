@@ -46,7 +46,9 @@ public partial class MainWindow : Window
     private readonly HttpClient _previewHttpClient = CreatePreviewClient();
     private readonly ConcurrentDictionary<string, byte[]> _previewImageCache =
         new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentQueue<string> _previewImageCacheOrder = new();
+    private readonly Queue<string> _previewImageCacheOrder = new();
+    private const long PreviewCacheByteLimit = 128L * 1024 * 1024;
+    private long _previewCacheBytes;
     private readonly ConcurrentDictionary<string, ArtworkPixelSize> _previewImageDimensions = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentQueue<string> _previewDimensionOrder = new();
     private readonly CoverResolutionMonitor _coverResolutionMonitor;
@@ -116,6 +118,7 @@ public partial class MainWindow : Window
         QueuePanel.SizeChanged += (_, _) => PositionOutputDrawer();
         ArtworkPanel.SizeChanged += (_, _) => PositionOutputDrawer();
         _uiInitialized = true;
+        IdTextBox.DataContext = _activeJob;
         DataContext = _activeJob.Metadata;
         RefreshSourceBadges();
         RefreshArtworkSourceBadge();
@@ -703,24 +706,19 @@ public partial class MainWindow : Window
 
         SyncActiveSaveConfiguration();
         _activeJob.InitializeSaveConfiguration(CaptureCurrentSaveConfiguration());
-        var saveConfiguration = _activeJob.SaveConfiguration!;
-        var options = saveConfiguration.SaveOptions;
-        var organizationOptions = saveConfiguration.OrganizationOptions;
-
-        SavePlan plan;
-        try
+        var prepared = await PrepareSavesAsync([_activeJob]);
+        if (prepared is null) return;
+        if (prepared.Issues.Count > 0)
         {
-            plan = FileOrganizationService.BuildPlan(
-                _activeJob.VideoPaths,
-                _activeJob.Metadata,
-                options,
-                organizationOptions,
-                _activeJob.CreateLocalSaveContext());
+            ShowError(prepared.Issues[0].Message);
+            return;
         }
-        catch (Exception exception)
+        var item = prepared.Items.Single();
+        var plan = item.Plan;
+        var conflicts = BatchSavePathConflicts.Find(prepared.Items, inputs: prepared.Inputs);
+        if (conflicts.TryGetValue(item.Job, out var paths))
         {
-            AppLog.Error("无法生成保存预览", exception);
-            ShowError(exception.Message);
+            ShowError(LocalizationService.Get("Error.BatchOutputConflict", string.Join(Environment.NewLine, paths)));
             return;
         }
 
@@ -750,6 +748,12 @@ public partial class MainWindow : Window
             }
 
             AppLog.Info("用户选择跳过单片保存预览；当前计划无冲突");
+        }
+
+        if (!ReferenceEquals(_activeJob, item.Job) || item.ReviewRevision != item.Job.ReviewRevision)
+        {
+            ShowError(LocalizationService.Get("Error.ReviewChanged"));
+            return;
         }
 
         await RunBusyAsync(LocalizationService.Get("Status.Saving"), async () =>
@@ -924,8 +928,18 @@ public partial class MainWindow : Window
             return;
         }
 
-        var width = SearchToolbarLayout.ActualWidth;
+        // Auto-sized grid columns can extend beyond the space the DockPanel
+        // assigned to them. Wrap before the settings button clips the search row.
+        var width = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(SearchToolbarLayout).Width;
         if (width <= 0) return;
+        // Reserve the full label whenever it fits. Base this on the outer
+        // toolbar so adding the caption cannot flip the breakpoint back.
+        if (SearchToolbar.ActualWidth >= 760)
+        {
+            if (SaveSettingsToggleButton.Tag is null)
+                SaveSettingsToggleButton.SetResourceReference(TagProperty, "Desk.Output");
+        }
+        else SaveSettingsToggleButton.ClearValue(TagProperty);
         var label = GetSelectedSourceMode() == MetadataSearchSourceModes.LibreDmm
             ? "LibreDMM" : (SourceComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? string.Empty;
         if (!Equals(SourceComboBox.Resources["SearchSourceSelectionLabel"], label))
@@ -991,61 +1005,15 @@ public partial class MainWindow : Window
             _activeJob.InitializeSaveConfiguration(CaptureCurrentSaveConfiguration());
         }
 
-        var previewItems = new List<BatchSavePreviewItem>();
-        var previewIssues = new List<BatchSavePreviewIssue>();
-        foreach (var job in selectedJobs)
-        {
-            if (job.VideoPath is null)
-            {
-                previewIssues.Add(new BatchSavePreviewIssue(
-                    job,
-                    LocalizationService.Get("Error.SelectVideo")));
-                continue;
-            }
+        var prepared = await PrepareSavesAsync(selectedJobs);
+        if (prepared is null) return;
+        var previewItems = prepared.Items;
+        var previewIssues = prepared.Issues;
+        foreach (var blocked in previewItems.Where(item => item.Plan.HasBlockingConflicts))
+            previewIssues.Add(new(blocked.Job, string.Join(Environment.NewLine,
+                blocked.Plan.BlockingConflicts.Select(SavePreviewWindow.LocalizeBlockingConflict))));
+        previewItems.RemoveAll(item => item.Plan.HasBlockingConflicts);
 
-            if (job.LocalNfoSaveBlocked)
-            {
-                previewIssues.Add(new BatchSavePreviewIssue(
-                    job,
-                    LocalizationService.Get("Error.LocalNfoBlocked")));
-                continue;
-            }
-
-            if (job.SaveConfiguration is null)
-            {
-                previewIssues.Add(new BatchSavePreviewIssue(
-                    job,
-                    LocalizationService.Get("Error.MissingJobSaveConfiguration")));
-                continue;
-            }
-
-            try
-            {
-                var configuration = job.SaveConfiguration;
-                var plan = FileOrganizationService.BuildPlan(
-                    job.VideoPaths,
-                    job.Metadata,
-                    configuration.SaveOptions,
-                    configuration.OrganizationOptions,
-                    job.CreateLocalSaveContext());
-                if (plan.HasBlockingConflicts)
-                {
-                    previewIssues.Add(new BatchSavePreviewIssue(
-                        job,
-                        string.Join(Environment.NewLine, plan.BlockingConflicts)));
-                    continue;
-                }
-
-                previewItems.Add(new BatchSavePreviewItem(job, plan, job.ReviewRevision));
-            }
-            catch (Exception exception)
-            {
-                AppLog.Warning($"批量保存预检失败 id={job.Metadata.Id} path={job.VideoPath}", exception);
-                previewIssues.Add(new BatchSavePreviewIssue(job, exception.Message));
-            }
-        }
-
-        var originalPreviewItems = previewItems.ToArray();
         var combinedGroups = new Dictionary<MovieJob, IReadOnlyList<BatchSavePreviewItem>>();
         var duplicateGroups = DuplicateMovieResolution.Groups(previewItems);
         foreach (var group in duplicateGroups)
@@ -1063,27 +1031,31 @@ public partial class MainWindow : Window
             if (!chooser.AsParts) previewItems.AddRange(chooser.ChosenItems);
             else
             {
-                try
+                var parts = chooser.ChosenItems;
+                var resolved = false;
+                await RunBusyAsync(LocalizationService.Get("Progress.Preparing"), async () =>
                 {
-                    var combined = DuplicateMovieResolution.Combine(chooser.ChosenItems);
-                    if (combined.Plan.HasBlockingConflicts)
-                        throw new IOException(string.Join(Environment.NewLine, combined.Plan.BlockingConflicts));
-                    previewItems.Add(combined);
-                    combinedGroups[combined.Job] = chooser.ChosenItems;
-                }
-                catch (Exception exception)
-                {
-                    foreach (var item in group) previewIssues.Add(new(item.Job, exception.Message));
-                }
+                    try
+                    {
+                        var combined = await DuplicateMovieResolution.CombineAsync(parts, CurrentOperationToken);
+                        if (combined.Plan.HasBlockingConflicts)
+                            throw new IOException(string.Join(Environment.NewLine, combined.Plan.BlockingConflicts));
+                        previewItems.Add(combined);
+                        combinedGroups[combined.Job] = parts;
+                        prepared.ProtectSecondaryInputs(parts);
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        foreach (var item in group) previewIssues.Add(new(item.Job, GetLocalizedExceptionMessage(exception)));
+                    }
+                    resolved = true;
+                });
+                if (!resolved || _closeRequested) return;
             }
         }
-        var participatingJobs = previewItems.Select(item => item.Job)
-            .Concat(combinedGroups.Values.SelectMany(group => group).Select(item => item.Job)).ToHashSet();
-        var protectedItems = originalPreviewItems.Where(item => !participatingJobs.Contains(item.Job)).ToArray();
 
-        // Individually safe plans may still overwrite or retire another movie's files.
-        // Remove every affected plan before the user can accept or skip the preview.
-        var batchConflicts = BatchSavePathConflicts.Find(previewItems, protectedItems);
+        // Include unchecked, skipped and invalid jobs even when they have no plan.
+        var batchConflicts = BatchSavePathConflicts.Find(previewItems, inputs: prepared.Inputs);
         foreach (var conflict in batchConflicts)
         {
             previewIssues.Add(new BatchSavePreviewIssue(conflict.Key,
@@ -1518,6 +1490,7 @@ public partial class MainWindow : Window
             previous.MetadataPropertyChanged -= Metadata_PropertyChanged;
             previous.MetadataSelectionChanged -= MetadataReview_SelectionChanged;
             _activeJob = job;
+            IdTextBox.DataContext = job;
             _activeJob.MetadataPropertyChanged += Metadata_PropertyChanged;
             _activeJob.MetadataSelectionChanged += MetadataReview_SelectionChanged;
         }
@@ -1532,6 +1505,7 @@ public partial class MainWindow : Window
             _changingQueueSelection = false;
         }
 
+        RefreshMoviePosition();
         RefreshActiveJobPresentation();
         if (switchedMovie)
         {
@@ -1600,7 +1574,13 @@ public partial class MainWindow : Window
         if (_movieQueue.Count < 2) _showImportedBatch = false;
         var showQueue = QueueIsVisible;
         UpdateQueueLayout();
-        if (refreshView) _movieQueueView.Refresh();
+        if (_movieQueue.Count == 0 && _queueQuery.Length > 0)
+        {
+            _queueQuery = string.Empty;
+            _queueQueryId = null;
+            QueueQuery.Clear();
+        }
+        if (refreshView) RefreshQueueView();
         QueuePanel.Visibility = showQueue ? Visibility.Visible : Visibility.Collapsed;
         var sourceMode = GetSelectedSourceMode();
         var canSearch = MetadataSearchSourceModes.AutomaticSources(sourceMode).Count > 0;
@@ -1656,7 +1636,7 @@ public partial class MainWindow : Window
         ApplySelectionSettingsButton.Content = LocalizationService.Get("Desk.ApplySelected", selectedCount);
         SingleSavePanel.Visibility = selectedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         QueueSplitter.Visibility = showQueue ? Visibility.Visible : Visibility.Collapsed;
-        QueueCountText.Text = _movieQueue.Count.ToString();
+        RefreshFilteredSelection(selectedCount);
         QueueCountText.ToolTip = LocalizationService.Get(
             "Main.QueueSummary",
             selectedCount,
@@ -1714,7 +1694,7 @@ public partial class MainWindow : Window
 
     private bool FilterQueueItem(object item)
     {
-        if (item is not MovieJob job)
+        if (item is not MovieJob job || !MatchesQueueQuery(job))
         {
             return false;
         }
@@ -1746,6 +1726,13 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && !_busy && !HasOpenTransientSurface())
+        {
+            ReleaseQueueNavigationFocus();
+            FocusQueueQuery();
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control && MovieQueueList.IsKeyboardFocusWithin && !_busy)
         {
             SelectAllQueue_Click(sender, e);
@@ -1778,7 +1765,7 @@ public partial class MainWindow : Window
         }
 
         e.Handled = true;
-        shortcutButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (!e.IsRepeat) shortcutButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
     private void Window_PreviewKeyUp(object sender, KeyEventArgs e)
@@ -1807,10 +1794,17 @@ public partial class MainWindow : Window
 
     private Button? ResolveMainShortcut(Key key, ModifierKeys modifiers)
     {
-        if (key is not Key.S || modifiers != ModifierKeys.Control || _busy || HasOpenTransientSurface())
+        if (_busy || HasOpenTransientSurface())
         {
             return null;
         }
+        if (key == Key.O && modifiers == ModifierKeys.Control && ChooseVideoButton.IsEnabled) return ChooseVideoButton;
+        if (key == Key.F2 && modifiers == ModifierKeys.None && MetadataPanel.IsVisible)
+            return IsEditingMetadata ? FinishEditButton : EditReviewButton;
+        if (key == Key.Escape && modifiers == ModifierKeys.None && _saveSettingsExpanded &&
+            (!QueueQuery.IsKeyboardFocusWithin || QueueQuery.Text.Length == 0))
+            return CloseOutputButton;
+        if (key is not Key.S || modifiers != ModifierKeys.Control) return null;
 
         if (UseBatchActions)
         {
@@ -1875,6 +1869,8 @@ public partial class MainWindow : Window
 
     private void MovieJob_PropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
+        if (_queueQuery.Length > 0 && eventArgs.PropertyName is nameof(MovieJob.ReviewRevision) or nameof(MovieJob.FileName))
+            _queueRefresh.Request(refreshView: true);
         if (eventArgs.PropertyName is nameof(MovieJob.CanBatchSearch) or
             nameof(MovieJob.IsSelectedForBatch) or
             nameof(MovieJob.LastSearchAttempts) or
@@ -2096,12 +2092,24 @@ public partial class MainWindow : Window
 
     private void PositionOutputDrawer()
     {
-        var widthForFields = DeskLayout.ActualWidth - QueueColumn.ActualWidth - QueueSpacerColumn.ActualWidth -
-            ArtworkColumn.ActualWidth - DeskLayout.ColumnDefinitions[3].ActualWidth -
-            OutputDrawer.Width - OutputDrawer.Margin.Left;
-        var overlay = widthForFields < 370;
-        Grid.SetColumn(OutputDrawer, overlay ? 0 : 5);
-        Grid.SetColumnSpan(OutputDrawer, overlay ? 6 : 1);
+        if (DeskLayout.ActualWidth <= 0) return;
+        // Keep the settings and the metadata side by side. Constrain the
+        // columns temporarily without overwriting the user's splitter widths.
+        const double minReview = 370; // Includes splitter and panel margins.
+        const double minArtwork = 170;
+        var drawer = _saveSettingsExpanded ? OutputDrawer.Width + OutputDrawer.Margin.Left + OutputDrawer.Margin.Right : 0;
+        var available = DeskLayout.ActualWidth - drawer - QueueSpacerColumn.ActualWidth;
+        if (QueueIsVisible)
+            QueueColumn.MaxWidth = Math.Clamp(available - minReview - (_saveSettingsExpanded ? 0 : minArtwork), 180, 400);
+        var forArtwork = available - QueueColumn.ActualWidth - minReview;
+        var compact = _saveSettingsExpanded && forArtwork < minArtwork;
+        var wasCompact = ArtworkPanel.Visibility == Visibility.Collapsed;
+        ArtworkPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        ArtworkSplitter.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        ArtworkColumn.MinWidth = compact ? 0 : minArtwork;
+        ArtworkColumn.MaxWidth = compact ? 0 : Math.Clamp(forArtwork, minArtwork, 440);
+        QueueSplitter.IsEnabled = !compact;
+        if (wasCompact && !compact) SizeArtwork();
     }
 
     private void RefreshSaveSettingsPresentation()
@@ -2115,7 +2123,7 @@ public partial class MainWindow : Window
         SaveSettingsOptionsPanel.Visibility = _saveSettingsExpanded
             ? Visibility.Visible
             : Visibility.Collapsed;
-        SaveSettingsToggleButton.SetResourceReference(BackgroundProperty, _saveSettingsExpanded ? "SelectionBrush" : "WindowBrush");
+        SaveSettingsToggleButton.SetResourceReference(BackgroundProperty, _saveSettingsExpanded ? "SelectionBrush" : "ControlBrush");
         SaveSettingsToggleButton.ToolTip = LocalizationService.Get(
             _saveSettingsExpanded
                 ? "Main.SaveSettings.Collapse"
@@ -2249,9 +2257,7 @@ public partial class MainWindow : Window
             Header = new TextBlock
             {
                 Text = LocalizationService.Get("Menu.RemoveCurrentRoot"),
-                Foreground = new SolidColorBrush(currentCanBeRemoved
-                    ? Color.FromRgb(255, 157, 166)
-                    : Color.FromRgb(112, 128, 148))
+                Foreground = (Brush)FindResource(currentCanBeRemoved ? "ErrorTextBrush" : "MutedBrush")
             },
             Tag = "remove-current",
             IsEnabled = currentCanBeRemoved,
@@ -2265,7 +2271,7 @@ public partial class MainWindow : Window
             Header = new TextBlock
             {
                 Text = LocalizationService.Get("Menu.ClearRecentRoots"),
-                Foreground = new SolidColorBrush(Color.FromRgb(255, 157, 166))
+                Foreground = (Brush)FindResource("ErrorTextBrush")
             },
             Tag = "clear-all",
             Style = (Style)FindResource("CandidateMenuItem")
@@ -2859,6 +2865,16 @@ public partial class MainWindow : Window
     {
         if (eventArgs.PropertyName == nameof(MovieMetadata.Id))
         {
+            if (!ReferenceEquals(DataContext, _activeJob.Metadata))
+            {
+                _navigationPreviewCancellation?.Cancel();
+                _jobPreviews.Remove(_activeJob);
+                _activePreviewReady = false;
+                _artworkPreviewDeferred = _activeJob.ArtworkReview.SelectedCandidate is not null;
+                ClearPosterPreview();
+                ClearFanartPreview();
+                RefreshActiveJobPresentation();
+            }
             RefreshQueueUi();
             RefreshTargetLocationPreview();
         }
@@ -2924,24 +2940,8 @@ public partial class MainWindow : Window
         foreach (var candidate in candidates)
         {
             var candidateSourceName = GetCandidateSourceDisplayName(candidate.Source);
-            var sourceText = new TextBlock
-            {
-                Text = $"{(candidate == selected ? "✓ " : string.Empty)}{candidateSourceName}",
-                Foreground = new SolidColorBrush(Color.FromRgb(111, 168, 255)),
-                FontWeight = FontWeights.SemiBold
-            };
-            var valueText = new TextBlock
-            {
-                Text = BuildCandidatePreview(candidate.Value),
-                Foreground = new SolidColorBrush(Color.FromRgb(184, 197, 214)),
-                FontSize = 11,
-                Margin = new Thickness(0, 3, 0, 0),
-                TextWrapping = TextWrapping.Wrap,
-                MaxWidth = 490
-            };
-            var header = new StackPanel();
-            header.Children.Add(sourceText);
-            header.Children.Add(valueText);
+            var header = WindowVisualTheme.CandidateHeader(
+                candidateSourceName, BuildCandidatePreview(candidate.Value), candidate == selected);
 
             var menuItem = new MenuItem
             {
@@ -3008,22 +3008,8 @@ public partial class MainWindow : Window
         foreach (var candidate in _activeJob.ArtworkReview.Candidates)
         {
             var candidateSourceName = GetCandidateSourceDisplayName(candidate.Source);
-            var sourceText = new TextBlock
-            {
-                Text = $"{(candidate == selected ? "✓ " : string.Empty)}{candidateSourceName}",
-                Foreground = new SolidColorBrush(Color.FromRgb(111, 168, 255)),
-                FontWeight = FontWeights.SemiBold
-            };
-            var valueText = new TextBlock
-            {
-                Text = GetArtworkCandidateDescription(candidate),
-                Foreground = new SolidColorBrush(Color.FromRgb(184, 197, 214)),
-                FontSize = 11,
-                Margin = new Thickness(0, 3, 0, 0)
-            };
-            var header = new StackPanel();
-            header.Children.Add(sourceText);
-            header.Children.Add(valueText);
+            var header = WindowVisualTheme.CandidateHeader(
+                candidateSourceName, GetArtworkCandidateDescription(candidate), candidate == selected);
 
             var menuItem = new MenuItem
             {
@@ -3038,22 +3024,8 @@ public partial class MainWindow : Window
 
         if (_activeJob.VideoPath is not null)
         {
-            var chooseSourceText = new TextBlock
-            {
-                Text = LocalizationService.Get("Menu.ChooseLocalCover"),
-                Foreground = new SolidColorBrush(Color.FromRgb(111, 168, 255)),
-                FontWeight = FontWeights.SemiBold
-            };
-            var chooseValueText = new TextBlock
-            {
-                Text = LocalizationService.Get("Menu.ChooseLocalCoverDescription"),
-                Foreground = new SolidColorBrush(Color.FromRgb(184, 197, 214)),
-                FontSize = 11,
-                Margin = new Thickness(0, 3, 0, 0)
-            };
-            var chooseHeader = new StackPanel();
-            chooseHeader.Children.Add(chooseSourceText);
-            chooseHeader.Children.Add(chooseValueText);
+            var chooseHeader = WindowVisualTheme.CandidateHeader(
+                LocalizationService.Get("Menu.ChooseLocalCover"), LocalizationService.Get("Menu.ChooseLocalCoverDescription"));
             var chooseItem = new MenuItem
             {
                 Header = chooseHeader,
@@ -3343,6 +3315,7 @@ public partial class MainWindow : Window
             }
         }
 
+        var sharedStills = _jobLoadResults.GetValueOrDefault(viewerJob)?.Sidecars?.HasSharedStills == true;
         for (var index = 0; index < sampleLocations.Length; index++)
         {
             var isLocal = localSampleLocations.Contains(sampleLocations[index]);
@@ -3352,7 +3325,7 @@ public partial class MainWindow : Window
                     ? associatedSourceNames.ToArray()
                     : [];
             var sourceName = isLocal
-                ? LocalizationService.Get("ArtworkViewer.SourceLocal")
+                ? LocalizationService.Get(sharedStills ? "ArtworkViewer.SharedStill" : "ArtworkViewer.SourceLocal")
                 : relatedSourceNames.Length > 0
                     ? string.Join(
                         " / ",
@@ -3369,6 +3342,7 @@ public partial class MainWindow : Window
                 isSelected: selectedSampleLocations.Contains(sampleLocations[index]),
                 kind: ArtworkViewerItemKind.Extrafanart,
                 isLocal: isLocal,
+                canDeleteLocal: !sharedStills,
                 relatedSourceNames: relatedSourceNames);
             (isLocal ? localItems : onlineItems).Add(item);
         }
@@ -3395,7 +3369,8 @@ public partial class MainWindow : Window
             selectedIndex,
             LoadArtworkViewerImageAsync,
             initialKind: null,
-            currentArtworkSourceName: selectedArtwork?.Source.Name)
+            currentArtworkSourceName: selectedArtwork?.Source.Name,
+            moviePaths: viewerJob.VideoPaths)
         {
             Owner = this
         };
@@ -3518,7 +3493,7 @@ public partial class MainWindow : Window
             selectedCandidate.Source.Name,
             StringComparison.OrdinalIgnoreCase);
 
-    private async Task<ArtworkViewerLoadedImage> LoadArtworkViewerImageAsync(
+    internal async Task<ArtworkViewerLoadedImage> LoadArtworkViewerImageAsync(
         ArtworkViewerItem item,
         CancellationToken cancellationToken)
     {
@@ -3527,7 +3502,12 @@ public partial class MainWindow : Window
         {
             try
             {
-                var sourceBytes = await DownloadPreviewImageAsync(location, cancellationToken);
+                ViewedArtworkFile? reviewed = null;
+                byte[] sourceBytes;
+                if (item.CanDeleteLocal && ArtworkLocationHelper.TryGetLocalPath(location, out var localPath))
+                    (sourceBytes, reviewed) = await Task.Run(() => ViewedArtworkFile.ReadAsync(localPath, cancellationToken), cancellationToken);
+                else
+                    sourceBytes = await DownloadPreviewImageAsync(location, cancellationToken);
                 return await Task.Run(() =>
                 {
                     var displayBytes = item.RequiresPosterCrop
@@ -3539,7 +3519,7 @@ public partial class MainWindow : Window
                     cancellationToken.ThrowIfCancellationRequested();
                     return new ArtworkViewerLoadedImage(
                         PosterBitmapFactory.CreateFrozen(displayBytes, Math.Min(1600, dimensions.Width)),
-                        dimensions.Width, dimensions.Height);
+                        dimensions.Width, dimensions.Height) { ReviewedFile = reviewed };
                 }, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -3780,6 +3760,7 @@ public partial class MainWindow : Window
         CancellationToken? cancellationToken = null)
     {
         var token = cancellationToken ?? CurrentOperationToken;
+        token.ThrowIfCancellationRequested();
         if (ArtworkLocationHelper.TryGetLocalPath(url, out var localPath))
         {
             return await ArtworkLocationHelper.ReadLocalImageAsync(
@@ -3798,25 +3779,8 @@ public partial class MainWindow : Window
         {
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, candidate);
-                if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) &&
-                    (uri.Host.EndsWith(".dmm.co.jp", StringComparison.OrdinalIgnoreCase) ||
-                     uri.Host.EndsWith(".dmm.com", StringComparison.OrdinalIgnoreCase)))
-                {
-                    request.Headers.Referrer = new Uri("https://www.dmm.co.jp/");
-                }
-
-                using var response = await _previewHttpClient.SendAsync(
-                    request,
-                    HttpCompletionOption.ResponseHeadersRead,
-                    token);
-                response.EnsureSuccessStatusCode();
-                var bytes = await response.Content.ReadAsByteArrayAsync(token);
-                if (bytes.Length < 128)
-                {
-                    throw new InvalidDataException(LocalizationService.Get("Error.ImageTooSmall"));
-                }
-
+                var bytes = await ArtworkLocationHelper.DownloadCandidateAsync(_previewHttpClient, candidate, token);
+                token.ThrowIfCancellationRequested();
                 var dimensions = PosterImageProcessor.GetDimensions(bytes);
                 CachePreviewDimensions(cacheKey, new(dimensions.Width, dimensions.Height));
                 CachePreviewImage(cacheKey, bytes);
@@ -3838,15 +3802,18 @@ public partial class MainWindow : Window
 
     private void CachePreviewImage(string cacheKey, byte[] bytes)
     {
-        if (!_previewImageCache.TryAdd(cacheKey, bytes))
+        // Background cover checks and the main preview share this cache.
+        lock (_previewImageCacheOrder)
         {
-            return;
-        }
-
-        _previewImageCacheOrder.Enqueue(cacheKey);
-        while (_previewImageCache.Count > 12 && _previewImageCacheOrder.TryDequeue(out var expiredKey))
-        {
-            _previewImageCache.TryRemove(expiredKey, out _);
+            if (!_previewImageCache.TryAdd(cacheKey, bytes)) return;
+            _previewImageCacheOrder.Enqueue(cacheKey);
+            _previewCacheBytes += bytes.LongLength;
+            while ((_previewImageCacheOrder.Count > 12 || _previewCacheBytes > PreviewCacheByteLimit) &&
+                   _previewImageCacheOrder.TryDequeue(out var expiredKey))
+            {
+                if (_previewImageCache.TryRemove(expiredKey, out var expired))
+                    _previewCacheBytes -= expired.LongLength;
+            }
         }
     }
 
@@ -4060,6 +4027,11 @@ public partial class MainWindow : Window
         ClearQueueButton.IsEnabled = false;
         RemoveCurrentVideoButton.IsEnabled = false;
         MovieQueueList.IsEnabled = false;
+        QueueQuery.IsEnabled = false;
+        MovieNavigation.IsEnabled = false;
+        SelectVisibleButton.IsEnabled = false;
+        IdTextBox.IsReadOnly = true;
+        SaveSettingsOptionsPanel.IsEnabled = false;
         MetadataPanel.IsEnabled = false;
         ArtworkPanel.IsEnabled = false;
         CancelOperationButton.IsEnabled = true;
@@ -4110,6 +4082,10 @@ public partial class MainWindow : Window
             SearchButton.IsEnabled = true;
             ChooseVideoButton.IsEnabled = true;
             MovieQueueList.IsEnabled = true;
+            QueueQuery.IsEnabled = true;
+            MovieNavigation.IsEnabled = true;
+            IdTextBox.IsReadOnly = false;
+            SaveSettingsOptionsPanel.IsEnabled = true;
             MetadataPanel.IsEnabled = true;
             ArtworkPanel.IsEnabled = true;
             CancelOperationButton.Visibility = Visibility.Collapsed;
@@ -4152,6 +4128,7 @@ public partial class MainWindow : Window
         }
 
         CancelOperationButton.IsEnabled = false;
+        SetTransferEta(null);
         SetStatus(LocalizationService.Get("Status.Canceling"), null);
         _activeOperationCancellation.Cancel();
         _coverResolutionMonitor.CancelAll();
@@ -4180,16 +4157,11 @@ public partial class MainWindow : Window
         _statusRevision++;
         StatusText.Text = message;
         StatusText.ToolTip = details ?? message;
-        if (success is null && _busy)
+        StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, success switch
         {
-            StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "TabBrush");
-            return;
-        }
-        StatusDot.Fill = new SolidColorBrush(success switch
-        {
-            true => Color.FromRgb(114, 227, 166),
-            false => Color.FromRgb(255, 183, 77),
-            null => Color.FromRgb(79, 140, 255)
+            true => "SuccessTextBrush",
+            false => "BatchSourceWarningBrush",
+            null => _busy ? "TabBrush" : "MutedBrush"
         });
     }
 
@@ -4212,15 +4184,15 @@ public partial class MainWindow : Window
         new DiscoveryDetailsWindow(details, LocalizationService.Get("Cleanup.Title")) { Owner = this }.ShowDialog();
     }
 
-    private static string GetLocalizedExceptionMessage(Exception exception) =>
-        exception is MetadataSourceTimeoutException timeout
-            ? LocalizationService.Get(
-                "Error.SourceTimeout",
-                timeout.SourceDisplayName,
-                Math.Ceiling(timeout.Timeout.TotalSeconds))
-            : exception is MetadataSourceRateLimitException
-                ? LocalizationService.Get("Error.SourceRateLimited")
-                : exception.Message;
+    private static string GetLocalizedExceptionMessage(Exception exception) => exception switch
+    {
+        MetadataSourceTimeoutException timeout => LocalizationService.Get("Error.SourceTimeout",
+            timeout.SourceDisplayName, Math.Ceiling(timeout.Timeout.TotalSeconds)),
+        MetadataSourceRateLimitException => LocalizationService.Get("Error.SourceRateLimited"),
+        PreviewFileChangedException changed => LocalizationService.Get("Error.PreviewFileChanged", changed.FilePath),
+        SidecarInventoryChangedException => LocalizationService.Get("Error.DirectoryChanged"),
+        _ => SavePreviewWindow.LocalizeBlockingConflict(exception.Message)
+    };
 
     private void OpenLogs_Click(object sender, RoutedEventArgs e)
     {

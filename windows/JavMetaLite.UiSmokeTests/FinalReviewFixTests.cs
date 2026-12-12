@@ -32,6 +32,8 @@ internal static partial class Program
     private static async Task TestFinalReviewFixesAsync(string root)
     {
         Directory.CreateDirectory(root);
+        await TestSaveReviewAsync(Path.Combine(root, "save-" + Guid.NewGuid().ToString("N")));
+        await TestPreviewLimitsAsync(Path.Combine(root, "limits"));
         await TestViewerApplyPreviewLifecycleAsync(Path.Combine(root, "viewer"));
         await TestRetryComparisonCancellationAsync(Path.Combine(root, "retry"));
         await TestBatchPathConflictPreviewAsync(Path.Combine(root, "batch"));
@@ -247,7 +249,8 @@ internal static partial class Program
                 job.VideoPaths, job.Metadata, options, target ?? organization, job.CreateLocalSaveContext());
             BatchSavePreviewItem Item(MovieJob job, SavePlan plan) => new(job, plan, job.ReviewRevision);
             var aPlan = Plan(a); var bPlan = Plan(b);
-            CoverAssert(!aPlan.HasBlockingConflicts && !bPlan.HasBlockingConflicts, "Fixture plans should be safe individually.");
+            CoverAssert(aPlan.HasBlockingConflicts && bPlan.HasBlockingConflicts,
+                "Each plan should protect an unselected sibling in its stills directory.");
             CoverAssert(BatchSavePathConflicts.Find([Item(a, aPlan), Item(b, bPlan)]).Count == 2,
                 "Different sample counts did not block the shared extrafanart namespace.");
             var retired = Path.Combine(root, "extrafanart", "fanart99.jpg");

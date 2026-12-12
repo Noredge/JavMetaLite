@@ -64,6 +64,8 @@ public static class MovieJobLoader
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            // A failed directory scan is not evidence that no local NFO exists.
+            job.BeginLocalNfoRead();
             return new MovieJobLoadResult(
                 LocalMetadataLoadStatus.SidecarInspectionFailed,
                 null,

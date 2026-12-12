@@ -240,7 +240,8 @@
                                 <Setter TargetName="CheckBorder" Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="CheckBorder" Property="Background" Value="#E64F8CFF" />
+                                <Setter TargetName="CheckBorder" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="CheckMark" Property="Stroke" Value="{DynamicResource OnAccentBrush}" />
                                 <Setter TargetName="CheckBorder" Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
                                 <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
                             </Trigger>
@@ -509,7 +510,6 @@
                     </WrapPanel>
                 </Grid>
                 <Border x:Name="OnlineThumbnailStripBorder"
-                        Height="100"
                         Padding="5"
                         Background="{DynamicResource ChromeBrush}"
                         BorderBrush="{DynamicResource BorderBrush}"
@@ -526,7 +526,7 @@
                         </ScrollViewer>
                         <TextBlock x:Name="OnlineEmptySourceText"
                                    Foreground="{DynamicResource MutedBrush}"
-                                   FontSize="11"
+                                   FontSize="12" Margin="6,4" TextWrapping="Wrap" TextAlignment="Center"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
                                    Visibility="Collapsed" />

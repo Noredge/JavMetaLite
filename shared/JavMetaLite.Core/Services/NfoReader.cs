@@ -2,6 +2,7 @@ using System.Xml;
 using System.Xml.Linq;
 using System.Security.Cryptography;
 using JavMetaLite.Core.Models;
+using static JavMetaLite.Core.Services.NfoXmlFields;
 
 namespace JavMetaLite.Core.Services;
 
@@ -19,11 +20,6 @@ public static class NfoReader
         "streamdetails", "video", "audio", "subtitle", "codec", "aspect", "width", "height",
         "durationinseconds", "language", "channels", "scantype", "resume", "position", "total",
         "playcount", "lastplayed", "watched", "status", "code", "website", "lockedfields"
-    };
-
-    private static readonly HashSet<string> StandardAttributeNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "type", "default", "aspect", "preview", "max", "name", "order"
     };
 
     public static async Task<LocalMetadataBundle> ReadAsync(
@@ -95,8 +91,8 @@ public static class NfoReader
 
         var actors = Elements(root, "actor")
             .Select(element => new ActorMetadata(
-                ElementValue(element, "name"),
-                ElementValue(element, "thumb")))
+                ChildValue(element, "name"),
+                ChildValue(element, "thumb")))
             .Where(actor => !string.IsNullOrWhiteSpace(actor.Name))
             .GroupBy(actor => actor.Name, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
@@ -108,7 +104,7 @@ public static class NfoReader
                 StringComparison.OrdinalIgnoreCase))
             ?? Elements(root, "uniqueid").FirstOrDefault();
         var tags = Elements(root, "tag")
-            .Select(element => Normalize(element.Value))
+            .Select(element => ScalarText(element))
             .Where(value => value.Length > 0)
             .ToArray();
         var contentId = Elements(root, "uniqueid").FirstOrDefault(element =>
@@ -116,21 +112,21 @@ public static class NfoReader
 
         var metadata = new MovieMetadata
         {
-            Id = FirstNonEmpty(ElementValue(root, "id"), Normalize(uniqueId?.Value)),
-            ContentId = FirstNonEmpty(Normalize(contentId?.Value), Normalize(uniqueId?.Value)),
-            Title = ElementValue(root, "title"),
-            OriginalTitle = ElementValue(root, "originaltitle"),
-            ReleaseDate = FirstNonEmpty(ElementValue(root, "premiered"), ElementValue(root, "releasedate")),
-            RuntimeMinutes = ElementValue(root, "runtime"),
-            Maker = ElementValue(root, "studio"),
-            Director = JoinValues(Elements(root, "director").Select(element => element.Value)),
-            Plot = ElementValue(root, "plot"),
-            Rating = ElementValue(root, "rating"),
-            GenresText = JoinValues(Elements(root, "genre").Select(element => element.Value)),
+            Id = FirstNonEmpty(ChildValue(root, "id"), ScalarText(uniqueId)),
+            ContentId = FirstNonEmpty(ScalarText(contentId), ScalarText(uniqueId)),
+            Title = ChildValue(root, "title"),
+            OriginalTitle = ChildValue(root, "originaltitle"),
+            ReleaseDate = FirstNonEmpty(ChildValue(root, "premiered"), ChildValue(root, "releasedate")),
+            RuntimeMinutes = ChildValue(root, "runtime"),
+            Maker = ChildValue(root, "studio"),
+            Director = JoinValues(Elements(root, "director").Select(ScalarText)),
+            Plot = ChildValue(root, "plot"),
+            Rating = ChildValue(root, "rating"),
+            GenresText = JoinValues(Elements(root, "genre").Select(ScalarText)),
             Actors = actors,
             ActorsText = JoinValues(actors.Select(actor => actor.Name)),
             Label = FindPrefixedTag(tags, "Label:"),
-            SourceUrl = ElementValue(root, "website"),
+            SourceUrl = ChildValue(root, "website"),
             SourceName = "local-nfo",
             SourceDisplayName = "本地 NFO"
         };
@@ -163,19 +159,19 @@ public static class NfoReader
         foreach (var element in document.Descendants())
         {
             if (string.Equals(element.Name.LocalName, "tag", StringComparison.OrdinalIgnoreCase) &&
-                Normalize(element.Value).StartsWith("Series:", StringComparison.OrdinalIgnoreCase))
+                ScalarText(element).StartsWith("Series:", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
 
-            if (!StandardElementNames.Contains(element.Name.LocalName))
+            if (element.Name.Namespace != document.Root!.Name.Namespace || !StandardElementNames.Contains(element.Name.LocalName))
             {
                 return true;
             }
 
             foreach (var attribute in element.Attributes().Where(attribute => !attribute.IsNamespaceDeclaration))
             {
-                if (element == document.Root || !StandardAttributeNames.Contains(attribute.Name.LocalName))
+                if (element == document.Root || IsExtensionAttribute(attribute))
                 {
                     return true;
                 }
@@ -184,13 +180,6 @@ public static class NfoReader
 
         return false;
     }
-
-    private static IEnumerable<XElement> Elements(XElement parent, string localName) =>
-        parent.Elements().Where(element =>
-            string.Equals(element.Name.LocalName, localName, StringComparison.Ordinal));
-
-    private static string ElementValue(XElement parent, string localName) =>
-        Normalize(Elements(parent, localName).FirstOrDefault()?.Value);
 
     private static string JoinValues(IEnumerable<string?> values) =>
         string.Join(", ", values

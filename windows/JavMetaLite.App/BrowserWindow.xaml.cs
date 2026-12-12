@@ -1,7 +1,6 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
-using System.Windows.Media;
 using JavMetaLite.Core.Models;
 using JavMetaLite.Core.Services;
 using Microsoft.Web.WebView2.Core;
@@ -270,15 +269,7 @@ public partial class BrowserWindow : Window
             _target.DisplayName,
             id);
         var isUnavailable = pageState == BrowserImportPageState.Unavailable;
-        BrowserStatusPanel.Background = new SolidColorBrush(isUnavailable
-            ? Color.FromRgb(51, 33, 38)
-            : Color.FromRgb(45, 39, 29));
-        BrowserStatusPanel.BorderBrush = new SolidColorBrush(isUnavailable
-            ? Color.FromRgb(169, 75, 91)
-            : Color.FromRgb(156, 107, 42));
-        BrowserStatusText.Foreground = new SolidColorBrush(isUnavailable
-            ? Color.FromRgb(255, 175, 184)
-            : Color.FromRgb(255, 208, 138));
+        WindowVisualTheme.ApplyNotice(BrowserStatusPanel, BrowserStatusText, isUnavailable);
         BrowserStatusPanel.Visibility = Visibility.Visible;
     }
 

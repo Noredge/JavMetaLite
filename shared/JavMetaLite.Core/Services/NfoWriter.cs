@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
 using JavMetaLite.Core.Models;
@@ -6,14 +7,19 @@ namespace JavMetaLite.Core.Services;
 
 public static class NfoWriter
 {
-    public static async Task WriteAsync(
+    public static Task WriteAsync(
         string destinationPath,
         MovieMetadata metadata,
         string? posterFileName,
         string? fanartFileName,
         bool includeIdInTitle,
         bool overwrite,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        WriteWithHashAsync(destinationPath, metadata, posterFileName, fanartFileName, includeIdInTitle, overwrite, cancellationToken);
+
+    internal static async Task<string> WriteWithHashAsync(
+        string destinationPath, MovieMetadata metadata, string? posterFileName, string? fanartFileName,
+        bool includeIdInTitle, bool overwrite, CancellationToken cancellationToken)
     {
         if (File.Exists(destinationPath) && !overwrite)
         {
@@ -27,6 +33,7 @@ public static class NfoWriter
         var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(destinationPath)}.{Guid.NewGuid():N}.tmp");
         try
         {
+            using var sha = SHA256.Create();
             var settings = new XmlWriterSettings
             {
                 Async = true,
@@ -37,7 +44,8 @@ public static class NfoWriter
             };
 
             await using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
-            await using (var writer = XmlWriter.Create(stream, settings))
+            await using (var hashed = new CryptoStream(stream, sha, CryptoStreamMode.Write, leaveOpen: true))
+            await using (var writer = XmlWriter.Create(hashed, settings))
             {
                 await writer.WriteStartDocumentAsync();
                 await writer.WriteStartElementAsync(null, "movie", null);
@@ -121,6 +129,7 @@ public static class NfoWriter
 
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporaryPath, destinationPath, overwrite);
+            return Convert.ToHexString(sha.Hash!);
         }
         finally
         {

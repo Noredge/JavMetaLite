@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
-using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
 using JavMetaLite.Core.Models;
+using Microsoft.Win32.SafeHandles;
 
 namespace JavMetaLite.Core.Services;
 
@@ -10,30 +9,83 @@ namespace JavMetaLite.Core.Services;
 // public name. Quarantine first, then verify the actual file that was moved.
 internal sealed record TransactionFileOwnership(
     string Path, string StagingRoot, long Length, DateTime LastWriteTimeUtc,
-    string? Sha256, MacFileIdentity? Identity, WindowsTransactionFileIdentity? WindowsIdentity)
+    string? Sha256)
 {
+    private NativeFileIdentity? _identity;
+    private VideoSourceSnapshot? _previewSource;
     private string? _retiredPath;
     private string? _redundantSource;
     internal CommittedFileFingerprint? Fingerprint => Sha256 is { } hash
         ? new(Path, Length, LastWriteTimeUtc.Ticks, hash) : null;
 
     internal static TransactionFileOwnership Capture(string stagedPath, string finalPath,
-        string stagingRoot, string? sha256 = null)
+        string stagingRoot, string? sha256 = null, VideoSourceSnapshot? previewSource = null)
     {
         FileSystemPathSemantics.ValidateCanonicalPath(stagedPath);
         var info = Inspect(stagedPath);
-        MacFileIdentity? identity = null;
-        WindowsTransactionFileIdentity? windowsIdentity = null;
-        if (OperatingSystem.IsMacOS())
+        NativeFileIdentity? identity = null;
+        if (OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
         {
-            if (!MacFileIdentity.TryRead(stagedPath, out var value, out var error))
+            if (!NativeFileIdentity.TryRead(stagedPath, out var value, out var error))
                 throw new IOException("Cannot record transaction file identity before commit: " + stagedPath, error);
             identity = value;
         }
-        if (OperatingSystem.IsWindows()) windowsIdentity = WindowsTransactionFileIdentity.Read(stagedPath);
         // CreationTime can be inherited from the replaced filename by NTFS
-        // tunneling. Native file identity survives rename; birth time need not.
-        return new(finalPath, stagingRoot, info.Length, info.LastWriteTimeUtc, sha256, identity, windowsIdentity);
+        // tunneling. It is not evidence of a file replacement.
+        return new(finalPath, stagingRoot, info.Length, info.LastWriteTimeUtc, sha256)
+            { _identity = identity, _previewSource = previewSource };
+    }
+
+    // On exFAT a rename can change the file ID. Follow the original open file
+    // through our own move, never adopt an ID just by reopening the destination.
+    internal SafeFileHandle PinForMove(string source)
+    {
+        VerifyMetadata(source);
+        var handle = File.OpenHandle(source, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        try
+        {
+            CheckPin(source, handle);
+            return handle;
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+    }
+
+    private void CheckPin(string source, SafeFileHandle handle)
+    {
+        _previewSource?.Verify(source, handle);
+        if (NativeFileIdentity.ReadWindows(handle, source) != _identity)
+            throw new IOException("Transaction file identity changed: " + Path);
+    }
+
+    internal void VerifyMove(string destination, SafeFileHandle? pin)
+    {
+        if (pin is not null)
+        {
+            var moved = NativeFileIdentity.ReadWindows(pin, destination);
+            if (moved.Device != _identity?.Device)
+                throw new IOException("Transaction file volume changed: " + Path);
+            _identity = moved;
+        }
+        VerifyIdentityAndMetadata(destination);
+        _previewSource = null; // Subsequent rollback follows the post-rename identity.
+    }
+
+    internal async Task MoveAsync(string source, string destination, Action recordMove,
+        CancellationToken token = default, SafeFileHandle? verifiedPin = null)
+    {
+        using var pin = OperatingSystem.IsWindows() && verifiedPin is null
+            ? await FileSharingRetry.RunAsync(() => PinForMove(source), "pin-move", source, token)
+            : null;
+        if (verifiedPin is not null) CheckPin(source, verifiedPin);
+        await FileSharingRetry.MoveAsync(source, destination, token);
+        // A post-move failure still needs rollback. Never retry the rename once
+        // it succeeded, even if a later identity read encounters a sharing error.
+        recordMove();
+        if ((verifiedPin ?? pin) is { } moved) VerifyMove(destination, moved);
     }
 
     // A verified copy already has a SHA from the normal copy/verification pass.
@@ -60,8 +112,7 @@ internal sealed record TransactionFileOwnership(
         {
             // Rename is atomic and never overwrites a destination. Later writers
             // at the original name cannot be removed by rollback cleanup.
-            await FileSharingRetry.MoveAsync(Path, quarantined);
-            moved = true;
+            await MoveAsync(Path, quarantined, () => moved = true);
             afterQuarantine?.Invoke(Path, quarantined);
             FileSystemPathSemantics.ValidateCanonicalPath(Path);
             await VerifyAsync(quarantined, redundantSource);
@@ -121,17 +172,20 @@ internal sealed record TransactionFileOwnership(
         VerifyIdentityAndMetadata(quarantined);
     }
 
-    private void VerifyIdentityAndMetadata(string path)
+    internal void VerifyIdentityAndMetadata(string path)
+    {
+        VerifyMetadata(path);
+        if (_identity is { } identity &&
+            (!NativeFileIdentity.TryRead(path, out var actual, out var error) || actual != identity))
+            throw new IOException("Transaction file identity changed: " + Path, error);
+    }
+
+    private void VerifyMetadata(string path)
     {
         FileSystemPathSemantics.ValidateCanonicalPath(path);
         var info = Inspect(path);
         if (info.Length != Length || info.LastWriteTimeUtc != LastWriteTimeUtc)
-            throw new IOException("Committed file metadata changed before rollback: " + Path);
-        if (Identity is { } identity &&
-            (!MacFileIdentity.TryRead(path, out var actual, out var error) || actual != identity))
-            throw new IOException("Committed file identity changed before rollback: " + Path, error);
-        if (WindowsIdentity is { } windowsIdentity && WindowsTransactionFileIdentity.Read(path) != windowsIdentity)
-            throw new IOException("Committed file identity changed before rollback: " + Path);
+            throw new IOException("Transaction file size or timestamp changed: " + Path);
     }
 
     private static FileInfo Inspect(string path)
@@ -152,28 +206,4 @@ internal sealed record TransactionFileOwnership(
         before.VerifyIdentityAndMetadata(path);
         return hash;
     }
-}
-
-internal readonly record struct WindowsTransactionFileIdentity(uint Volume, ulong FileId)
-{
-    internal static WindowsTransactionFileIdentity Read(string path)
-    {
-        using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        if (!GetFileInformationByHandle(handle, out var value))
-            throw new IOException("Cannot record transaction file identity: " + path,
-                new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError()));
-        return new(value.VolumeSerialNumber, ((ulong)value.FileIndexHigh << 32) | value.FileIndexLow);
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct HandleInformation
-    {
-        internal uint Attributes;
-        internal uint CreationLow, CreationHigh, AccessLow, AccessHigh, WriteLow, WriteHigh;
-        internal uint VolumeSerialNumber, SizeHigh, SizeLow, Links, FileIndexHigh, FileIndexLow;
-    }
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetFileInformationByHandle(SafeFileHandle file, out HandleInformation information);
 }

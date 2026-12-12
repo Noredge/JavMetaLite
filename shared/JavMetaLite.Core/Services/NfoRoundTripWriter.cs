@@ -1,7 +1,9 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using JavMetaLite.Core.Models;
+using static JavMetaLite.Core.Services.NfoXmlFields;
 
 namespace JavMetaLite.Core.Services;
 
@@ -94,7 +96,7 @@ public static class NfoRoundTripWriter
                 fanartFileName,
                 includeIdInTitle));
 
-    public static async Task WriteAsync(
+    public static Task WriteAsync(
         string destinationPath,
         LocalMetadataBundle bundle,
         MovieMetadata metadata,
@@ -104,7 +106,14 @@ public static class NfoRoundTripWriter
         string? fanartFileName,
         bool includeIdInTitle,
         bool overwrite,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        WriteWithHashAsync(destinationPath, bundle, metadata, updatePosterReference, posterFileName,
+            updateFanartReference, fanartFileName, includeIdInTitle, overwrite, cancellationToken);
+
+    internal static async Task<string> WriteWithHashAsync(
+        string destinationPath, LocalMetadataBundle bundle, MovieMetadata metadata,
+        bool updatePosterReference, string? posterFileName, bool updateFanartReference, string? fanartFileName,
+        bool includeIdInTitle, bool overwrite, CancellationToken cancellationToken)
     {
         if (File.Exists(destinationPath) && !overwrite)
         {
@@ -127,6 +136,7 @@ public static class NfoRoundTripWriter
             $".jml-nfo-{Guid.NewGuid():N}.tmp");
         try
         {
+            using var sha = SHA256.Create();
             var settings = new XmlWriterSettings
             {
                 Async = true,
@@ -141,7 +151,8 @@ public static class NfoRoundTripWriter
                 FileShare.None,
                 4096,
                 FileOptions.Asynchronous))
-            await using (var writer = XmlWriter.Create(stream, settings))
+            await using (var hashed = new CryptoStream(stream, sha, CryptoStreamMode.Write, leaveOpen: true))
+            await using (var writer = XmlWriter.Create(hashed, settings))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 document.Save(writer);
@@ -150,6 +161,7 @@ public static class NfoRoundTripWriter
 
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporaryPath, destinationPath, overwrite);
+            return Convert.ToHexString(sha.Hash!);
         }
         finally
         {
@@ -171,7 +183,7 @@ public static class NfoRoundTripWriter
         {
             if (canonical is not null)
             {
-                canonical.Remove();
+                RemoveScalar(canonical);
             }
             return;
         }
@@ -183,7 +195,7 @@ public static class NfoRoundTripWriter
         }
         canonical.SetAttributeValue("type", "javnumber");
         canonical.SetAttributeValue("default", "true");
-        canonical.Value = canonicalId;
+        SetTextPreservingAttributes(canonical, canonicalId);
 
         foreach (var other in Elements(root, "uniqueid").Where(element => !ReferenceEquals(element, canonical)))
         {
@@ -214,7 +226,7 @@ public static class NfoRoundTripWriter
         }
         sourceId.SetAttributeValue("type", providerName);
         sourceId.SetAttributeValue("default", null);
-        sourceId.Value = contentId;
+        SetTextPreservingAttributes(sourceId, contentId);
     }
 
     private static void SetScalar(XElement root, string localName, string? value)
@@ -225,7 +237,7 @@ public static class NfoRoundTripWriter
         {
             foreach (var element in elements)
             {
-                element.Remove();
+                RemoveScalar(element);
             }
             return;
         }
@@ -239,7 +251,7 @@ public static class NfoRoundTripWriter
         SetTextPreservingAttributes(target, normalized);
         foreach (var duplicate in elements.Skip(1))
         {
-            duplicate.Remove();
+            RemoveScalar(duplicate);
         }
     }
 
@@ -271,73 +283,60 @@ public static class NfoRoundTripWriter
         }
         foreach (var extra in existing.Skip(values.Count))
         {
-            extra.Remove();
+            RemoveScalar(extra);
         }
     }
 
     private static void SetActors(XElement root, MovieMetadata metadata)
     {
         var names = SplitList(metadata.ActorsText);
-        var existing = Elements(root, "actor").ToList();
-        var available = new List<XElement>(existing);
-        var retained = new HashSet<XElement>();
-        XElement? insertionAnchor = existing.LastOrDefault();
+        // The editor displays each name once. Keep additional roles with that
+        // name, and leave unrecognized records with no editable name untouched.
+        var existing = Elements(root, "actor").Where(actor => ChildValue(actor, "name").Length > 0).ToList();
+        var available = existing.ToLookup(element => ChildValue(element, "name"), StringComparer.OrdinalIgnoreCase);
+        var ordered = new List<XElement>(names.Count);
         foreach (var name in names)
         {
-            var actor = available.FirstOrDefault(element => string.Equals(
-                ChildValue(element, "name"),
-                name,
-                StringComparison.OrdinalIgnoreCase));
-            if (actor is not null)
-            {
-                available.Remove(actor);
-            }
-            else
-            {
-                actor = NewElement(root, "actor");
-                if (insertionAnchor is null)
-                {
-                    root.Add(actor);
-                }
-                else
-                {
-                    insertionAnchor.AddAfterSelf(actor);
-                }
-                insertionAnchor = actor;
-            }
-
-            SetChildScalar(actor, "name", name, preserveWhenEmpty: false);
+            // Move the whole record with the person, including unknown attributes, roles and artwork.
+            var originals = available[name];
+            var actor = originals.FirstOrDefault() is { } original ? new XElement(original) : NewElement(root, "actor");
+            if (ChildValue(actor, "name") != name)
+                SetChildScalar(actor, "name", name, preserveWhenEmpty: false);
             var imageUrl = metadata.Actors.FirstOrDefault(item => string.Equals(
                 item.Name,
                 name,
                 StringComparison.OrdinalIgnoreCase))?.ImageUrl;
-            if (Uri.TryCreate(imageUrl, UriKind.Absolute, out _))
+            if (Uri.TryCreate(imageUrl, UriKind.Absolute, out _) && ChildValue(actor, "thumb") != imageUrl)
             {
                 SetChildScalar(actor, "thumb", imageUrl, preserveWhenEmpty: false);
             }
-            retained.Add(actor);
+            ordered.Add(actor);
+            ordered.AddRange(originals.Skip(1).Select(other => new XElement(other)));
         }
 
-        foreach (var actor in existing)
+        // Fill the original slots so comments and other metadata keep their relative positions.
+        if (existing.Count == 0)
         {
-            if (!retained.Contains(actor))
-            {
-                actor.Remove();
-            }
+            root.Add(ordered);
+            return;
         }
+        existing[^1].AddAfterSelf(ordered.Skip(existing.Count));
+        for (var i = 0; i < existing.Count; i++)
+            if (i < ordered.Count) existing[i].ReplaceWith(ordered[i]);
+            else existing[i].Remove();
     }
 
     private static void SetPrefixedTag(XElement root, string prefix, string? value)
     {
         var matching = Elements(root, "tag")
-            .Where(element => Normalize(element.Value).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Where(element => ScalarText(element).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .ToList();
         var normalized = Normalize(value);
         if (normalized.Length == 0)
         {
             foreach (var element in matching)
             {
-                element.Remove();
+                RemoveScalar(element);
             }
             return;
         }
@@ -351,7 +350,7 @@ public static class NfoRoundTripWriter
         SetTextPreservingAttributes(target, $"{prefix} {normalized}");
         foreach (var duplicate in matching.Skip(1))
         {
-            duplicate.Remove();
+            RemoveScalar(duplicate);
         }
     }
 
@@ -368,7 +367,7 @@ public static class NfoRoundTripWriter
         {
             foreach (var thumb in posterThumbs)
             {
-                thumb.Remove();
+                RemoveScalar(thumb);
             }
             return;
         }
@@ -383,7 +382,7 @@ public static class NfoRoundTripWriter
         SetTextPreservingAttributes(target, normalized);
         foreach (var duplicate in posterThumbs.Skip(1))
         {
-            duplicate.Remove();
+            RemoveScalar(duplicate);
         }
     }
 
@@ -395,7 +394,7 @@ public static class NfoRoundTripWriter
         {
             foreach (var fanart in fanarts)
             {
-                fanart.Remove();
+                RemoveFanartReference(fanart);
             }
             return;
         }
@@ -409,8 +408,16 @@ public static class NfoRoundTripWriter
         SetChildScalar(target, "thumb", normalized, preserveWhenEmpty: false);
         foreach (var duplicate in fanarts.Skip(1))
         {
-            duplicate.Remove();
+            RemoveFanartReference(duplicate);
         }
+    }
+
+    private static void RemoveFanartReference(XElement fanart)
+    {
+        // A removed reference can still contain plugin data under <thumb>
+        // or beside it. Drop the container only after its children are gone.
+        foreach (var thumb in Elements(fanart, "thumb").ToList()) RemoveScalar(thumb);
+        if (!fanart.HasElements) RemoveScalar(fanart);
     }
 
     private static void SetChildScalar(
@@ -427,7 +434,7 @@ public static class NfoRoundTripWriter
             {
                 foreach (var child in children)
                 {
-                    child.Remove();
+                    RemoveScalar(child);
                 }
             }
             return;
@@ -442,14 +449,8 @@ public static class NfoRoundTripWriter
         SetTextPreservingAttributes(target, normalized);
         foreach (var duplicate in children.Skip(1))
         {
-            duplicate.Remove();
+            RemoveScalar(duplicate);
         }
-    }
-
-    private static void SetTextPreservingAttributes(XElement element, string value)
-    {
-        element.RemoveNodes();
-        element.Add(new XText(value));
     }
 
     private static IReadOnlyList<string> SplitList(string? value) =>
@@ -458,15 +459,8 @@ public static class NfoRoundTripWriter
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-    private static IEnumerable<XElement> Elements(XElement parent, string localName) =>
-        parent.Elements().Where(element =>
-            string.Equals(element.Name.LocalName, localName, StringComparison.Ordinal));
-
     private static XElement NewElement(XElement parent, string localName) =>
         new(parent.Name.Namespace + localName);
-
-    private static string ChildValue(XElement parent, string localName) =>
-        Normalize(Elements(parent, localName).FirstOrDefault()?.Value);
 
     private static string ExtractYear(string? releaseDate) =>
         DateTime.TryParse(releaseDate, out var date) ? date.Year.ToString() : string.Empty;

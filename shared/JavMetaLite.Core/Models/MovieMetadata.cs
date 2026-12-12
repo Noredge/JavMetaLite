@@ -90,6 +90,17 @@ public sealed class MovieMetadata : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    // Strings and ActorMetadata are immutable. Reviewers and save plans must
+    // never share the backing arrays or notify the live editor from a copy.
+    public MovieMetadata Copy()
+    {
+        var copy = (MovieMetadata)MemberwiseClone();
+        copy.PropertyChanged = null;
+        copy._actors = _actors.ToArray();
+        copy._screenshotUrls = _screenshotUrls.ToArray();
+        return copy;
+    }
+
     private void SetField(ref string field, string? value, [CallerMemberName] string? propertyName = null)
     {
         value ??= string.Empty;

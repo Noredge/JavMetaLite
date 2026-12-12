@@ -6,3 +6,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("JavMetaLite.PortableTests")]
 [assembly: InternalsVisibleTo("JavMetaLite.Worker.RegressionHost")]
 [assembly: InternalsVisibleTo("JavMetaLite.Worker")]
+[assembly: InternalsVisibleTo("JavMetaLite")]

@@ -107,6 +107,15 @@ internal static partial class Program
             ClickWorkspaceButton(window, "QueueToggleButton");
     }
 
+    private static void LoadLayoutMovie(MainWindow window)
+    {
+        // The queue cannot be opened from an empty workspace.
+        var file = Path.Combine(TestSettingsRoot.Value.FullName, "LAYOUT-101.mp4");
+        File.WriteAllBytes(file, [0]);
+        WaitForTask((Task)typeof(MainWindow).GetMethod("AddMovieFilesAsync", PrivateInstance)!
+            .Invoke(window, [new[] { file }])!);
+        window.UpdateLayout();
+    }
 
     private static int RunWorkspaceChecks(string[] args)
     {
@@ -148,9 +157,9 @@ internal static partial class Program
                 appearance.SelectedItem = appearance.Items.Cast<ComboBoxItem>().Single(item => Equals(item.Tag, value));
                 window.UpdateLayout();
             }
-            Check(Visible("EmptyDesk") && !Visible("QueuePanel") && !Visible("OutputDrawer"), "Empty workspace");
+            Check(Visible("EmptyDesk") && !Visible("QueuePanel") && !Visible("QueueToggleButton") && !Visible("OutputDrawer"), "Empty workspace");
             Check(!Visible("SingleSavePanel") && !Visible("FileNameText") && !Visible("FilePathText"), "No empty file or save summary");
-            foreach (var name in new[] { "QueueToggleButton", "EditReviewButton", "PreferencesButton", "SaveSettingsToggleButton" })
+            foreach (var name in new[] { "EditReviewButton", "PreferencesButton", "SaveSettingsToggleButton" })
             {
                 var b = Find<Button>(name);
                 Check(b.Content is System.Windows.Shapes.Path && b.ToolTip != null && b.Focusable &&
@@ -162,6 +171,9 @@ internal static partial class Program
             if (args.Length > 2) File.Copy(args[2], Path.Combine(root.FullName, "ARC-101-poster.png"));
             if (args.Length > 4) File.Copy(args[4], Path.Combine(root.FullName, "ARC-101-fanart.png"));
             Import(first);
+            Check(Visible("QueueToggleButton") && Visible("QueueToggleCaption") &&
+                Find<TextBlock>("QueueToggleCaption").Text == "佇列" && !Visible("QueuePanel"),
+                "Single import exposes a labeled queue button without opening the panel");
             Check(manual.IsEnabled, "Current movie ID enables manual search");
             var sites = OpenManualWebsites(window);
             Check(sites.Select(i => i.Content).SequenceEqual(new[] { "LibreDMM", "R18.dev", "JAVLibrary" }),

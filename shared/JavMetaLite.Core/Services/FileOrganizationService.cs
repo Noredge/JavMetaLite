@@ -3,7 +3,7 @@ using JavMetaLite.Core.Models;
 
 namespace JavMetaLite.Core.Services;
 
-public sealed class FileOrganizationService
+public sealed partial class FileOrganizationService
 {
     private readonly OutputService _outputService;
     private readonly Func<string, Task<TemporaryCleanupIssue?>> _cleanupDirectory;
@@ -28,29 +28,34 @@ public sealed class FileOrganizationService
         MovieMetadata metadata,
         SaveOptions saveOptions,
         OrganizationOptions organizationOptions,
-        LocalSaveContext? localContext = null) =>
-        BuildPlan([videoPath], metadata, saveOptions, organizationOptions, localContext);
+        LocalSaveContext? localContext = null,
+        CancellationToken cancellationToken = default) =>
+        BuildPlan([videoPath], metadata, saveOptions, organizationOptions, localContext, cancellationToken);
 
     public static SavePlan BuildPlan(
         IEnumerable<string> videoPaths,
         MovieMetadata metadata,
         SaveOptions saveOptions,
         OrganizationOptions organizationOptions,
-        LocalSaveContext? localContext = null)
-        => BuildPlan(MovieFileSet.Create(videoPaths), metadata, saveOptions, organizationOptions, localContext);
+        LocalSaveContext? localContext = null,
+        CancellationToken cancellationToken = default)
+        => BuildPlan(MovieFileSet.Create(videoPaths), metadata, saveOptions, organizationOptions, localContext, cancellationToken);
 
     public static SavePlan BuildConfirmedMultipartPlan(IEnumerable<string> orderedPaths,
         MovieMetadata metadata, SaveOptions saveOptions, OrganizationOptions organizationOptions,
-        LocalSaveContext? localContext = null)
+        LocalSaveContext? localContext = null, CancellationToken cancellationToken = default)
         => BuildPlan(MovieFileSet.CreateConfirmedParts(orderedPaths, metadata.Id), metadata, saveOptions,
             new OrganizationOptions(organizationOptions.TargetMode, true,
-                organizationOptions.CustomRootDirectory, organizationOptions.CrossVolumeVerification), localContext);
+                organizationOptions.CustomRootDirectory, organizationOptions.CrossVolumeVerification), localContext, cancellationToken);
 
     private static SavePlan BuildPlan(MovieFileSet fileSet, MovieMetadata metadata,
-        SaveOptions saveOptions, OrganizationOptions organizationOptions, LocalSaveContext? localContext)
+        SaveOptions saveOptions, OrganizationOptions organizationOptions, LocalSaveContext? localContext, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        metadata = metadata.Copy();
         foreach (var sourcePath in fileSet.VideoPaths)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             FileSystemPathSemantics.ValidateUnambiguousPath(sourcePath);
             if (!File.Exists(sourcePath))
             {
@@ -85,6 +90,7 @@ public sealed class FileOrganizationService
             : pathPlan.TargetBaseName;
         var videoTransfers = fileSet.Parts.Select(part =>
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var targetFileName = fileSet.UsesMultipartNaming
                 ? effectiveOrganizationOptions.RenameVideo
                     ? $"{targetBaseName}-cd{part.PartNumber}{Path.GetExtension(part.Path)}"
@@ -96,7 +102,10 @@ public sealed class FileOrganizationService
                 part.Path,
                 targetPath,
                 part.PartNumber,
-                OrganizationPathPlanner.RequiresVerifiedCopy(part.Path, targetPath));
+                OrganizationPathPlanner.RequiresVerifiedCopy(part.Path, targetPath))
+            {
+                PreviewSource = VideoSourceSnapshot.Capture(part.Path)
+            };
         }).ToArray();
         var targetVideoPath = videoTransfers[0].TargetPath;
         var outputAnchorPath = Path.Combine(
@@ -107,7 +116,7 @@ public sealed class FileOrganizationService
         var overwriteConflicts = new List<string>();
         var blockingConflicts = new List<string>();
         var transfers = new List<LocalSidecarTransfer>();
-        var expectations = new List<SourceFileExpectation>();
+        var expectations = new Dictionary<string, SourceFileExpectation>(FileSystemPathSemantics.PathComparer);
         var retirePaths = new List<string>();
 
         if (pathPlan.UsesCustomRoot && File.Exists(pathPlan.TargetRootDirectory))
@@ -149,7 +158,7 @@ public sealed class FileOrganizationService
             var description = kind switch
             {
                 PlannedChangeKind.CopyAndVerifyVideo => "安全复制并校验影片，成功后移除来源",
-                PlannedChangeKind.CopyVideo => "快速复制影片并检查文件大小，成功后移除来源",
+                PlannedChangeKind.CopyVideo => "快速复制影片并复核文件身份、大小和修改时间，成功后移除来源",
                 PlannedChangeKind.MoveAndRenameVideo => "移动并重命名影片",
                 PlannedChangeKind.MoveVideo => "移动影片",
                 _ => "重命名影片"
@@ -207,13 +216,11 @@ public sealed class FileOrganizationService
         {
             throw new InvalidOperationException("本地 extrafanart 上下文不属于当前影片，请重新选择影片。");
         }
-        AddExpectation(localNfoPath, localBundle?.OriginalNfoSha256, "已载入的本地 NFO", expectations, blockingConflicts);
-        AddExpectation(localPosterPath, null, "已载入的本地 poster", expectations, blockingConflicts);
-        AddExpectation(localFanartPath, null, "已载入的本地 fanart", expectations, blockingConflicts);
-        foreach (var path in localExtrafanartPaths)
-        {
-            AddExpectation(path, null, "已载入的本地 extrafanart", expectations, blockingConflicts);
-        }
+        // Stills are directory-scoped. A sibling can use them without being in
+        // the queue. Never infer ownership just because this job was selected.
+        var sharedStills = localExtrafanartPaths.Length > 0 &&
+            HasOtherMovie(sourceDirectory, videoTransfers);
+        AddExpectation(localNfoPath, localBundle?.OriginalNfoSha256, "已载入的本地 NFO", expectations, blockingConflicts, cancellationToken);
 
         var selectedLocalPair = localContext?.SelectedArtwork?.IsSidecarPair == true;
         var replacePoster = saveOptions.DownloadPoster && !selectedLocalPair;
@@ -270,6 +277,34 @@ public sealed class FileOrganizationService
         {
             if (path is not null && Path.GetExtension(path).Equals(".webp", StringComparison.OrdinalIgnoreCase))
                 blockingConflicts.Add($"无法原地编码 WebP 图片，请保留本地图片或保存到新目录：{path}");
+        }
+
+        // Files kept at their current names still participate in batch path
+        // conflicts. Only read bytes when an operation actually depends on them.
+        var imageInputs = new HashSet<string>(FileSystemPathSemantics.PathComparer);
+        if (replacePoster || replaceFanart)
+            foreach (var source in new[] { metadata.CoverUrl, metadata.FallbackCoverUrl, metadata.PosterUrl })
+                if (ArtworkLocationHelper.TryGetLocalPath(source, out var path)) imageInputs.Add(path);
+        if (generateExtrafanart)
+            foreach (var source in extrafanartSourceLocations ?? metadata.ScreenshotUrls)
+                if (ArtworkLocationHelper.TryGetLocalPath(source, out var path)) imageInputs.Add(path);
+
+        void CheckArtwork(string? path, string role, bool changed)
+        {
+            if (path is null) return;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (changed || imageInputs.Contains(path) || !File.Exists(path))
+                AddExpectation(path, null, $"已载入的本地 {role}", expectations, blockingConflicts, cancellationToken);
+        }
+        CheckArtwork(localPosterPath, "poster", replacePoster ||
+            localPosterPath is not null && targetPosterPath is not null && !PathsEqual(localPosterPath, targetPosterPath));
+        CheckArtwork(localFanartPath, "fanart", replaceFanart ||
+            localFanartPath is not null && targetFanartPath is not null && !PathsEqual(localFanartPath, targetFanartPath));
+        foreach (var path in localExtrafanartPaths)
+        {
+            if (sharedStills)
+                changes.Add(new PlannedFileChange(PlannedChangeKind.KeepFile, "共享剧照保留在原目录", path));
+            CheckArtwork(path, "extrafanart", !sharedStills && (!inPlace || generateExtrafanart));
         }
 
         var updatePosterReference = targetPosterPath is not null &&
@@ -334,7 +369,7 @@ public sealed class FileOrganizationService
             localPosterPath, targetPosterPath, expectations, transfers, changes, overwriteConflicts, retirePaths);
         PlanArtwork(LocalSidecarRole.Fanart, "fanart", saveOptions.DownloadFanart, replaceFanart,
             localFanartPath, targetFanartPath, expectations, transfers, changes, overwriteConflicts, retirePaths);
-        if (!generateExtrafanart)
+        if (!generateExtrafanart && !sharedStills)
         {
             foreach (var localPath in localExtrafanartPaths)
             {
@@ -383,12 +418,13 @@ public sealed class FileOrganizationService
             AddOverwriteConflict(outputPath, exists, overwriteConflicts);
         }
 
-        if (generateExtrafanart)
+        if (generateExtrafanart && !sharedStills)
         {
+            var outputs = expectedOutputPaths.ToHashSet(FileSystemPathSemantics.PathComparer);
             foreach (var localPath in localExtrafanartPaths)
             {
                 retirePaths.Add(localPath);
-                if (expectedOutputPaths.Any(outputPath => PathsEqual(outputPath, localPath)))
+                if (outputs.Contains(localPath))
                 {
                     continue;
                 }
@@ -404,7 +440,7 @@ public sealed class FileOrganizationService
             ? new NfoWriteContext(localBundle, updatePosterReference, posterReference, updateFanartReference, fanartReference)
             : null;
         var crossVolume = videoTransfers.Any(transfer => transfer.WillMove && transfer.RequiresVerifiedCopy);
-        return new SavePlan(
+        var plan = new SavePlan(
             sourceVideoPath,
             targetVideoPath,
             targetDirectory,
@@ -415,6 +451,7 @@ public sealed class FileOrganizationService
             overwriteConflicts.Distinct(FileSystemPathSemantics.PathComparer).ToArray(),
             blockingConflicts.Distinct(StringComparer.Ordinal).ToArray())
         {
+            ReviewedMetadata = metadata,
             OutputGenerationOptions = outputOptions,
             OutputAnchorPath = outputAnchorPath,
             OutputNamingMode = outputNamingMode,
@@ -423,16 +460,18 @@ public sealed class FileOrganizationService
             LocalContext = localContext,
             NfoWriteContext = nfoContext,
             SidecarTransfers = transfers.ToArray(),
-            SourceFileExpectations = expectations
-                .DistinctBy(expectation => expectation.Path, FileSystemPathSemantics.PathComparer)
-                .ToArray(),
+            SourceFileExpectations = expectations.Values.ToArray(),
+            PreviewTargetExpectations = CaptureOutputTargets(expectedOutputPaths, transfers, expectations, overwriteConflicts, cancellationToken),
             SourcePathsToRetire = retirePaths.Distinct(FileSystemPathSemantics.PathComparer).ToArray(),
             ExtrafanartSourceLocations = extrafanartSourceLocations,
             RequiresVerifiedVideoCopy = crossVolume,
             CrossVolumeVideoBytes = crossVolume
-                ? videoTransfers.Where(transfer => transfer.WillMove).Sum(transfer => new FileInfo(transfer.SourcePath).Length)
+                ? videoTransfers.Where(transfer => transfer.WillMove).Sum(transfer => transfer.PreviewSource!.Length)
                 : 0
         };
+        return SharedStillConflict(plan) is { } conflict
+            ? plan with { BlockingConflicts = [.. plan.BlockingConflicts, conflict] }
+            : plan;
     }
 
     public async Task<OrganizedSaveResult> ExecuteAsync(
@@ -442,6 +481,8 @@ public sealed class FileOrganizationService
         CancellationToken cancellationToken = default,
         IProgress<FileTransactionProgress>? progress = null)
     {
+        // Execution can outlive the current selection and the editor that created the plan.
+        metadata = plan.ReviewedMetadata ?? metadata.Copy();
         ValidatePlanPathSafety(plan);
         if (plan.VideoTransfers.Count > 1)
         {
@@ -464,8 +505,8 @@ public sealed class FileOrganizationService
         {
             throw new FileNotFoundException("执行前找不到原影片，未进行任何更改。", plan.SourceVideoPath);
         }
-        ValidateSourceExpectations(plan.SourceFileExpectations);
-        ValidateTargetExpectations(plan.PreviewTargetExpectations);
+        plan.VideoTransfers.Single().VerifySource();
+        ValidatePreviewFiles(plan, cancellationToken);
         if (plan.VideoWillMove && (File.Exists(plan.TargetVideoPath) || Directory.Exists(plan.TargetVideoPath)))
         {
             throw new IOException($"目标影片已经存在，未进行任何更改：{plan.TargetVideoPath}");
@@ -495,19 +536,13 @@ public sealed class FileOrganizationService
         var targetStagingRoot = crossVolumeCopy || !PathsEqual(sourceDirectory, plan.TargetDirectory)
             ? Path.Combine(plan.TargetDirectory, $".JavMetaLite-target-{operationId}.tmp")
             : sourceStagingRoot;
-        var targetPayloadRoot = crossVolumeCopy
-            ? Path.Combine(targetStagingRoot, "payload")
-            : sourceStagingRoot;
-        var backupRoot = Path.Combine(targetStagingRoot, "backup");
         var sourceRetireRoot = Path.Combine(sourceStagingRoot, "retired");
         var committedOutputs = new List<TransactionFileOwnership>();
         var backups = new List<(string BackupPath, string OriginalPath)>();
-        var createdTargetDirectory = false;
-        var videoMoved = false;
-        var targetVideoCommitted = false;
+        var createdDirectories = new CreatedOutputDirectories();
         var sourceVideoRetired = false;
         string? sourceVideoBackupPath = null;
-        string? copiedSourceSha256 = null;
+        using var copies = new CopiedVideoSet();
         TransactionFileOwnership? committedVideo = null;
         var operationSucceeded = false;
         var rollbackSucceeded = false;
@@ -546,38 +581,12 @@ public sealed class FileOrganizationService
                 : new SaveResult(null, null, null, [], false);
 
             timing.Begin("stageAndVerify");
-            ValidateSourceExpectations(plan.SourceFileExpectations);
-            ValidateTargetExpectations(plan.PreviewTargetExpectations);
-            var stagedPaths = new[] { stagedResult.NfoPath, stagedResult.PosterPath, stagedResult.FanartPath }
-                .Where(path => path is not null)
-                .Select(path => path!)
-                .Concat(stagedResult.ExtrafanartPaths)
-                .ToList();
-            foreach (var transfer in plan.SidecarTransfers)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (PathsEqual(transfer.SourcePath, transfer.DestinationPath))
-                {
-                    continue;
-                }
-                var relativePath = Path.GetRelativePath(plan.TargetDirectory, transfer.DestinationPath);
-                if (relativePath.StartsWith("..", StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException("sidecar 目标超出影片目标目录。");
-                }
-                var stagedPath = Path.Combine(sourceStagingRoot, relativePath);
-                Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
-                File.Copy(transfer.SourcePath, stagedPath, overwrite: false);
-                if (!string.Equals(ComputeSha256(stagedPath), transfer.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
-                    throw new IOException($"本地 sidecar 在复制过程中发生变化，原文件保持不变：{transfer.SourcePath}");
-                stagedPaths.Add(stagedPath);
-            }
+            var mappings = StageSidecars(plan, stagedResult, sourceStagingRoot, cancellationToken);
 
             if (!Directory.Exists(plan.TargetDirectory))
             {
                 ValidateTargetRootAvailability(plan);
-                Directory.CreateDirectory(plan.TargetDirectory);
-                createdTargetDirectory = true;
+                createdDirectories.Ensure(plan.TargetDirectory);
             }
 
             if (!crossVolumeCopy && !PathsEqual(sourceStagingRoot, targetStagingRoot))
@@ -585,74 +594,21 @@ public sealed class FileOrganizationService
                     "Preparing target transaction recovery directory", TemporaryPath: targetStagingRoot));
 
             string? targetStagedVideoPath = null;
-            IReadOnlyList<string> commitStagedPaths = stagedPaths;
             if (crossVolumeCopy)
             {
                 progress?.Report(new FileTransactionProgress(FileTransactionStage.Preparing,
                     "Preparing verified-copy target staging directory", TemporaryPath: targetStagingRoot));
-                Directory.CreateDirectory(targetPayloadRoot);
-                var targetCopies = new List<string>(stagedPaths.Count);
-                foreach (var stagedPath in stagedPaths)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var relativePath = Path.GetRelativePath(sourceStagingRoot, stagedPath);
-                    var targetStagedPath = Path.Combine(targetPayloadRoot, relativePath);
-                    Directory.CreateDirectory(Path.GetDirectoryName(targetStagedPath)!);
-                    File.Copy(stagedPath, targetStagedPath, overwrite: false);
-                    targetCopies.Add(targetStagedPath);
-                }
-                commitStagedPaths = targetCopies;
+                mappings = CopyStagedSidecars(mappings, sourceStagingRoot,
+                    Path.Combine(targetStagingRoot, "payload"), cancellationToken);
 
                 targetStagedVideoPath = Path.Combine(
                     targetStagingRoot,
                     "movie",
                     Path.GetFileName(plan.TargetVideoPath));
-                var sourceLength = new FileInfo(plan.SourceVideoPath).Length;
-                var sourceHash = await CopyMovieAsync(
-                    plan.SourceVideoPath,
-                    targetStagedVideoPath,
-                    fullVerification,
-                    progress,
-                    cancellationToken);
-                copiedSourceSha256 = sourceHash;
-                var targetLength = new FileInfo(targetStagedVideoPath).Length;
-                if (sourceLength != targetLength)
-                {
-                    throw new IOException(
-                        $"目标影片大小检查失败；来源影片已保留，未提交目标文件。" +
-                        $"来源 {sourceLength} 字节，目标 {targetLength} 字节。");
-                }
-                if (fullVerification)
-                {
-                    progress?.Report(new FileTransactionProgress(
-                        FileTransactionStage.VerifyingMovie,
-                        "正在校验目标影片 SHA-256…",
-                        0,
-                        targetLength,
-                        targetStagedVideoPath));
-                    var targetHash = await ComputeSha256Async(
-                        targetStagedVideoPath,
-                        progress,
-                        cancellationToken);
-                    if (!string.Equals(sourceHash, targetHash, StringComparison.OrdinalIgnoreCase))
-                    {
-                        throw new IOException("目标影片 SHA-256 校验失败；来源影片已保留，未提交目标文件。");
-                    }
-                    AppLog.Info($"跨卷影片复制校验完成 sha256={sourceHash} bytes={targetLength}");
-                }
-                else
-                {
-                    AppLog.Warning($"跨卷影片使用快速传输，仅检查文件大小 bytes={targetLength}");
-                }
+                copies.RecordSource(await StageVideoAsync(plan.VideoTransfers.Single(), targetStagedVideoPath,
+                    fullVerification, progress, cancellationToken));
             }
 
-            var mappings = commitStagedPaths
-                .Select(path => (StagedPath: path, FinalPath: Path.Combine(
-                    plan.TargetDirectory,
-                    Path.GetRelativePath(targetPayloadRoot, path))))
-                .GroupBy(mapping => mapping.FinalPath, FileSystemPathSemantics.PathComparer)
-                .Select(group => group.Single())
-                .ToArray();
             if (plan.VideoWillMove && (File.Exists(plan.TargetVideoPath) || Directory.Exists(plan.TargetVideoPath)))
             {
                 throw new IOException($"目标影片在预览后被占用：{plan.TargetVideoPath}");
@@ -668,56 +624,22 @@ public sealed class FileOrganizationService
             progress?.Report(new FileTransactionProgress(
                 FileTransactionStage.Committing,
                 "正在提交目标影片与 metadata…"));
-            ValidateSourceExpectations(plan.SourceFileExpectations);
-            foreach (var mapping in mappings)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                ValidateTargetExpectations(plan.PreviewTargetExpectations.Where(expected => PathsEqual(expected.Path, mapping.FinalPath)));
-                Directory.CreateDirectory(Path.GetDirectoryName(mapping.FinalPath)!);
-                if (File.Exists(mapping.FinalPath))
-                {
-                    var backupPath = Path.Combine(
-                        backupRoot,
-                        "existing",
-                        Path.GetRelativePath(plan.TargetDirectory, mapping.FinalPath));
-                    Directory.CreateDirectory(Path.GetDirectoryName(backupPath)!);
-                    await FileSharingRetry.MoveAsync(mapping.FinalPath, backupPath, cancellationToken);
-                    backups.Add((backupPath, mapping.FinalPath));
-                    ValidateBackedUpTarget(plan.PreviewTargetExpectations, mapping.FinalPath, backupPath);
-                }
-                var ownership = await FileSharingRetry.RunAsync(() => TransactionFileOwnership.Capture(
-                    mapping.StagedPath, mapping.FinalPath, targetStagingRoot, ComputeSha256(mapping.StagedPath)),
-                    "capture-ownership", mapping.StagedPath, cancellationToken);
-                await FileSharingRetry.MoveAsync(mapping.StagedPath, mapping.FinalPath, cancellationToken);
-                committedOutputs.Add(ownership);
-            }
+            ValidateSourceExpectations(plan.SourceFileExpectations, cancellationToken);
+            await CommitSidecarsAsync(plan, mappings, allowOverwrite, targetStagingRoot, backups,
+                committedOutputs, createdDirectories, cancellationToken);
 
             if (crossVolumeCopy)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var ownership = await FileSharingRetry.RunAsync(() => TransactionFileOwnership.Capture(
-                    targetStagedVideoPath!, plan.TargetVideoPath, targetStagingRoot, copiedSourceSha256),
+                    targetStagedVideoPath!, plan.TargetVideoPath, targetStagingRoot, copies.HashOf(plan.SourceVideoPath)),
                     "capture-ownership", targetStagedVideoPath!, cancellationToken);
-                await FileSharingRetry.MoveAsync(targetStagedVideoPath!, plan.TargetVideoPath, cancellationToken);
-                committedVideo = ownership;
-                targetVideoCommitted = true;
+                await ownership.MoveAsync(targetStagedVideoPath!, plan.TargetVideoPath,
+                    () => committedVideo = ownership, cancellationToken);
+                copies.RecordTarget(plan.SourceVideoPath, ownership);
             }
 
-            for (var index = 0; index < plan.SourcePathsToRetire.Count; index++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var sourcePath = plan.SourcePathsToRetire[index];
-                if (!File.Exists(sourcePath) || mappings.Any(mapping => PathsEqual(mapping.FinalPath, sourcePath)))
-                {
-                    continue;
-                }
-                ValidateSourceExpectations(plan.SourceFileExpectations.Where(expected => PathsEqual(expected.Path, sourcePath)));
-                var backupPath = Path.Combine(sourceRetireRoot, $"{index:D2}-{Path.GetFileName(sourcePath)}");
-                Directory.CreateDirectory(Path.GetDirectoryName(backupPath)!);
-                await FileSharingRetry.MoveAsync(sourcePath, backupPath, cancellationToken);
-                backups.Add((backupPath, sourcePath));
-                ValidateRetiredSource(plan.SourceFileExpectations, sourcePath, backupPath);
-            }
+            await RetireSidecarsAsync(plan, committedOutputs, sourceRetireRoot, backups, cancellationToken);
 
             if (plan.VideoWillMove)
             {
@@ -735,21 +657,23 @@ public sealed class FileOrganizationService
                         "movie",
                         Path.GetFileName(plan.SourceVideoPath));
                     Directory.CreateDirectory(Path.GetDirectoryName(sourceVideoBackupPath)!);
-                    await ValidateCopiedSourceAsync(plan.SourceVideoPath, copiedSourceSha256, progress, cancellationToken);
+                    await copies.CheckBeforeRetirementAsync(progress, cancellationToken);
                     await FileSharingRetry.MoveAsync(plan.SourceVideoPath, sourceVideoBackupPath, cancellationToken);
                     sourceVideoRetired = true;
+                    copies.RecordRetirement(plan.SourceVideoPath, sourceVideoBackupPath);
                 }
                 else
                 {
                     var ownership = await FileSharingRetry.RunAsync(() => TransactionFileOwnership.Capture(
-                        plan.SourceVideoPath, plan.TargetVideoPath, targetStagingRoot),
+                        plan.SourceVideoPath, plan.TargetVideoPath, targetStagingRoot,
+                        previewSource: plan.VideoTransfers.Single().PreviewSource),
                         "capture-ownership", plan.SourceVideoPath, cancellationToken);
-                    await FileSharingRetry.MoveAsync(plan.SourceVideoPath, plan.TargetVideoPath, cancellationToken);
-                    committedVideo = ownership;
+                    await ownership.MoveAsync(plan.SourceVideoPath, plan.TargetVideoPath,
+                        () => committedVideo = ownership, cancellationToken);
                 }
-                videoMoved = true;
             }
 
+            var videoMoved = committedVideo is not null;
             var finalResult = new SaveResult(
                 ResolveFinalPath(stagedResult.NfoPath, sourceStagingRoot, plan.TargetDirectory),
                 ResolveFinalPath(stagedResult.PosterPath, sourceStagingRoot, plan.TargetDirectory),
@@ -766,6 +690,8 @@ public sealed class FileOrganizationService
                         ? "安全复制、校验与提交已完成"
                         : "快速跨卷复制与提交已完成"
                     : "安全保存已完成"));
+            CheckSidecarsBeforeCleanup(plan, committedOutputs, backups.Count > 0, cancellationToken);
+            copies.CheckBeforeCleanup();
             operationSucceeded = true;
             rollbackSucceeded = true;
             timing.Complete();
@@ -780,11 +706,10 @@ public sealed class FileOrganizationService
             timing.Begin("rollback");
             operationError = exception;
             AppLog.Error("保存计划失败，开始恢复文件", exception);
+            copies.Dispose();
             var rollbackErrors = await RollbackAsync(
                 plan,
-                videoMoved,
                 crossVolumeCopy,
-                targetVideoCommitted,
                 sourceVideoRetired,
                 sourceVideoBackupPath,
                 committedVideo,
@@ -822,10 +747,7 @@ public sealed class FileOrganizationService
                     throw new TemporaryCleanupException(cleanupIssues, operationError);
                 if (cleanupIssues.Count == 0)
                     AppLog.Info("本次事务临时目录清理已确认完成");
-                if (!operationSucceeded && createdTargetDirectory)
-                {
-                    TryDeleteEmptyTree(plan.TargetDirectory);
-                }
+                if (!operationSucceeded) createdDirectories.Rollback();
             }
         }
     }
@@ -851,14 +773,14 @@ public sealed class FileOrganizationService
             {
                 throw new FileNotFoundException("执行前找不到原影片分段，未进行任何更改。", transfer.SourcePath);
             }
+            transfer.VerifySource();
             if (transfer.WillMove && (File.Exists(transfer.TargetPath) || Directory.Exists(transfer.TargetPath)))
             {
                 throw new IOException($"目标影片分段已经存在，未进行任何更改：{transfer.TargetPath}");
             }
         }
 
-        ValidateSourceExpectations(plan.SourceFileExpectations);
-        ValidateTargetExpectations(plan.PreviewTargetExpectations);
+        ValidatePreviewFiles(plan, cancellationToken);
         var currentConflicts = GetPlannedWritePaths(plan, metadata).Where(File.Exists).ToArray();
         if (currentConflicts.Length > 0 && !allowOverwrite)
         {
@@ -884,18 +806,14 @@ public sealed class FileOrganizationService
         var targetStagingRoot = crossVolumeCopy || !PathsEqual(sourceDirectory, plan.TargetDirectory)
             ? Path.Combine(plan.TargetDirectory, $".JavMetaLite-target-{operationId}.tmp")
             : sourceStagingRoot;
-        var targetPayloadRoot = crossVolumeCopy
-            ? Path.Combine(targetStagingRoot, "payload")
-            : sourceStagingRoot;
-        var backupRoot = Path.Combine(targetStagingRoot, "backup");
         var sourceRetireRoot = Path.Combine(sourceStagingRoot, "retired");
         var committedOutputs = new List<TransactionFileOwnership>();
         var backups = new List<(string BackupPath, string OriginalPath)>();
         var committedVideoTargets = new List<TransactionFileOwnership>();
-        var copiedSourceHashes = new Dictionary<string, string?>(FileSystemPathSemantics.PathComparer);
+        using var copies = new CopiedVideoSet();
         var retiredVideoSources = new List<(string BackupPath, string OriginalPath)>();
         var sameVolumeMoves = new List<(VideoFileTransfer Transfer, TransactionFileOwnership Ownership)>();
-        var createdTargetDirectory = false;
+        var createdDirectories = new CreatedOutputDirectories();
         var operationSucceeded = false;
         var rollbackSucceeded = false;
         using var timing = new SaveTimingLog("transaction-multipart", metadata.Id);
@@ -934,62 +852,25 @@ public sealed class FileOrganizationService
                 : new SaveResult(null, null, null, [], false);
 
             timing.Begin("stageAndVerify");
-            ValidateSourceExpectations(plan.SourceFileExpectations);
-            ValidateTargetExpectations(plan.PreviewTargetExpectations);
-            var stagedPaths = new[] { stagedResult.NfoPath, stagedResult.PosterPath, stagedResult.FanartPath }
-                .Where(path => path is not null)
-                .Select(path => path!)
-                .Concat(stagedResult.ExtrafanartPaths)
-                .ToList();
-            foreach (var transfer in plan.SidecarTransfers)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (PathsEqual(transfer.SourcePath, transfer.DestinationPath))
-                {
-                    continue;
-                }
-                var relativePath = Path.GetRelativePath(plan.TargetDirectory, transfer.DestinationPath);
-                if (relativePath.StartsWith("..", StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException("sidecar 目标超出影片目标目录。 ");
-                }
-                var stagedPath = Path.Combine(sourceStagingRoot, relativePath);
-                Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
-                File.Copy(transfer.SourcePath, stagedPath, overwrite: false);
-                if (!string.Equals(ComputeSha256(stagedPath), transfer.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
-                    throw new IOException($"本地 sidecar 在复制过程中发生变化，原文件保持不变：{transfer.SourcePath}");
-                stagedPaths.Add(stagedPath);
-            }
+            var mappings = StageSidecars(plan, stagedResult, sourceStagingRoot, cancellationToken);
 
             if (!Directory.Exists(plan.TargetDirectory))
             {
                 ValidateTargetRootAvailability(plan);
-                Directory.CreateDirectory(plan.TargetDirectory);
-                createdTargetDirectory = true;
+                createdDirectories.Ensure(plan.TargetDirectory);
             }
 
             if (!crossVolumeCopy && !PathsEqual(sourceStagingRoot, targetStagingRoot))
                 progress?.Report(new FileTransactionProgress(FileTransactionStage.Preparing,
                     "Preparing target transaction recovery directory", TemporaryPath: targetStagingRoot));
 
-            IReadOnlyList<string> commitStagedPaths = stagedPaths;
             var stagedVideos = new List<(VideoFileTransfer Transfer, string StagedPath)>();
             if (crossVolumeCopy)
             {
                 progress?.Report(new FileTransactionProgress(FileTransactionStage.Preparing,
                     "Preparing verified-copy target staging directory", TemporaryPath: targetStagingRoot));
-                Directory.CreateDirectory(targetPayloadRoot);
-                var targetCopies = new List<string>(stagedPaths.Count);
-                foreach (var stagedPath in stagedPaths)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var relativePath = Path.GetRelativePath(sourceStagingRoot, stagedPath);
-                    var targetStagedPath = Path.Combine(targetPayloadRoot, relativePath);
-                    Directory.CreateDirectory(Path.GetDirectoryName(targetStagedPath)!);
-                    File.Copy(stagedPath, targetStagedPath, overwrite: false);
-                    targetCopies.Add(targetStagedPath);
-                }
-                commitStagedPaths = targetCopies;
+                mappings = CopyStagedSidecars(mappings, sourceStagingRoot,
+                    Path.Combine(targetStagingRoot, "payload"), cancellationToken);
 
                 var movingTransfers = plan.VideoTransfers.Where(transfer => transfer.WillMove).ToArray();
                 for (var index = 0; index < movingTransfers.Length; index++)
@@ -999,40 +880,12 @@ public sealed class FileOrganizationService
                         targetStagingRoot,
                         "movie",
                         $"{index:D2}-{Path.GetFileName(transfer.TargetPath)}");
-                    var sourceLength = new FileInfo(transfer.SourcePath).Length;
-                    var sourceHash = await CopyMovieAsync(
-                        transfer.SourcePath,
-                        stagedVideoPath,
-                        fullVerification,
-                        progress,
-                        cancellationToken);
-                    copiedSourceHashes[transfer.SourcePath] = sourceHash;
-                    var targetLength = new FileInfo(stagedVideoPath).Length;
-                    if (sourceLength != targetLength)
-                    {
-                        throw new IOException(
-                            $"目标影片分段大小检查失败；来源已保留：{Path.GetFileName(transfer.SourcePath)}");
-                    }
-                    if (fullVerification)
-                    {
-                        var targetHash = await ComputeSha256Async(stagedVideoPath, progress, cancellationToken);
-                        if (!string.Equals(sourceHash, targetHash, StringComparison.OrdinalIgnoreCase))
-                        {
-                            throw new IOException(
-                                $"目标影片分段 SHA-256 校验失败；来源已保留：{Path.GetFileName(transfer.SourcePath)}");
-                        }
-                    }
+                    copies.RecordSource(await StageVideoAsync(transfer, stagedVideoPath,
+                        fullVerification, progress, cancellationToken));
                     stagedVideos.Add((transfer, stagedVideoPath));
                 }
             }
 
-            var mappings = commitStagedPaths
-                .Select(path => (StagedPath: path, FinalPath: Path.Combine(
-                    plan.TargetDirectory,
-                    Path.GetRelativePath(targetPayloadRoot, path))))
-                .GroupBy(mapping => mapping.FinalPath, FileSystemPathSemantics.PathComparer)
-                .Select(group => group.Single())
-                .ToArray();
             var lateVideoConflicts = plan.VideoTransfers
                 .Where(transfer => transfer.WillMove)
                 .Select(transfer => transfer.TargetPath)
@@ -1054,56 +907,23 @@ public sealed class FileOrganizationService
             progress?.Report(new FileTransactionProgress(
                 FileTransactionStage.Committing,
                 "正在提交多分段影片与 metadata…"));
-            ValidateSourceExpectations(plan.SourceFileExpectations);
-            foreach (var mapping in mappings)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                ValidateTargetExpectations(plan.PreviewTargetExpectations.Where(expected => PathsEqual(expected.Path, mapping.FinalPath)));
-                Directory.CreateDirectory(Path.GetDirectoryName(mapping.FinalPath)!);
-                if (File.Exists(mapping.FinalPath))
-                {
-                    var backupPath = Path.Combine(
-                        backupRoot,
-                        "existing",
-                        Path.GetRelativePath(plan.TargetDirectory, mapping.FinalPath));
-                    Directory.CreateDirectory(Path.GetDirectoryName(backupPath)!);
-                    await FileSharingRetry.MoveAsync(mapping.FinalPath, backupPath, cancellationToken);
-                    backups.Add((backupPath, mapping.FinalPath));
-                    ValidateBackedUpTarget(plan.PreviewTargetExpectations, mapping.FinalPath, backupPath);
-                }
-                var ownership = await FileSharingRetry.RunAsync(() => TransactionFileOwnership.Capture(
-                    mapping.StagedPath, mapping.FinalPath, targetStagingRoot, ComputeSha256(mapping.StagedPath)),
-                    "capture-ownership", mapping.StagedPath, cancellationToken);
-                await FileSharingRetry.MoveAsync(mapping.StagedPath, mapping.FinalPath, cancellationToken);
-                committedOutputs.Add(ownership);
-            }
+            ValidateSourceExpectations(plan.SourceFileExpectations, cancellationToken);
+            await CommitSidecarsAsync(plan, mappings, allowOverwrite, targetStagingRoot, backups,
+                committedOutputs, createdDirectories, cancellationToken);
 
             foreach (var stagedVideo in stagedVideos)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var ownership = await FileSharingRetry.RunAsync(() => TransactionFileOwnership.Capture(
                     stagedVideo.StagedPath, stagedVideo.Transfer.TargetPath, targetStagingRoot,
-                    copiedSourceHashes.GetValueOrDefault(stagedVideo.Transfer.SourcePath)),
+                    copies.HashOf(stagedVideo.Transfer.SourcePath)),
                     "capture-ownership", stagedVideo.StagedPath, cancellationToken);
-                await FileSharingRetry.MoveAsync(stagedVideo.StagedPath, stagedVideo.Transfer.TargetPath, cancellationToken);
-                committedVideoTargets.Add(ownership);
+                await ownership.MoveAsync(stagedVideo.StagedPath, stagedVideo.Transfer.TargetPath,
+                    () => committedVideoTargets.Add(ownership), cancellationToken);
+                copies.RecordTarget(stagedVideo.Transfer.SourcePath, ownership);
             }
 
-            for (var index = 0; index < plan.SourcePathsToRetire.Count; index++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var sourcePath = plan.SourcePathsToRetire[index];
-                if (!File.Exists(sourcePath) || mappings.Any(mapping => PathsEqual(mapping.FinalPath, sourcePath)))
-                {
-                    continue;
-                }
-                ValidateSourceExpectations(plan.SourceFileExpectations.Where(expected => PathsEqual(expected.Path, sourcePath)));
-                var backupPath = Path.Combine(sourceRetireRoot, $"sidecar-{index:D2}-{Path.GetFileName(sourcePath)}");
-                Directory.CreateDirectory(Path.GetDirectoryName(backupPath)!);
-                await FileSharingRetry.MoveAsync(sourcePath, backupPath, cancellationToken);
-                backups.Add((backupPath, sourcePath));
-                ValidateRetiredSource(plan.SourceFileExpectations, sourcePath, backupPath);
-            }
+            await RetireSidecarsAsync(plan, committedOutputs, sourceRetireRoot, backups, cancellationToken);
 
             var movingVideoTransfers = plan.VideoTransfers.Where(transfer => transfer.WillMove).ToArray();
             if (crossVolumeCopy)
@@ -1113,6 +933,7 @@ public sealed class FileOrganizationService
                     fullVerification
                         ? "所有分段校验与提交完成，正在移除来源影片…"
                         : "所有分段复制与提交完成，正在移除来源影片…"));
+                await copies.CheckBeforeRetirementAsync(progress, cancellationToken);
                 for (var index = 0; index < movingVideoTransfers.Length; index++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -1122,9 +943,9 @@ public sealed class FileOrganizationService
                         "movie",
                         $"{index:D2}-{Path.GetFileName(transfer.SourcePath)}");
                     Directory.CreateDirectory(Path.GetDirectoryName(backupPath)!);
-                    await ValidateCopiedSourceAsync(transfer.SourcePath, copiedSourceHashes.GetValueOrDefault(transfer.SourcePath), progress, cancellationToken);
                     await FileSharingRetry.MoveAsync(transfer.SourcePath, backupPath, cancellationToken);
                     retiredVideoSources.Add((backupPath, transfer.SourcePath));
+                    copies.RecordRetirement(transfer.SourcePath, backupPath);
                 }
             }
             else
@@ -1133,10 +954,10 @@ public sealed class FileOrganizationService
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var ownership = await FileSharingRetry.RunAsync(() => TransactionFileOwnership.Capture(
-                        transfer.SourcePath, transfer.TargetPath, targetStagingRoot),
+                        transfer.SourcePath, transfer.TargetPath, targetStagingRoot, previewSource: transfer.PreviewSource),
                         "capture-ownership", transfer.SourcePath, cancellationToken);
-                    await FileSharingRetry.MoveAsync(transfer.SourcePath, transfer.TargetPath, cancellationToken);
-                    sameVolumeMoves.Add((transfer, ownership));
+                    await ownership.MoveAsync(transfer.SourcePath, transfer.TargetPath,
+                        () => sameVolumeMoves.Add((transfer, ownership)), cancellationToken);
                 }
             }
 
@@ -1155,6 +976,8 @@ public sealed class FileOrganizationService
             progress?.Report(new FileTransactionProgress(
                 FileTransactionStage.Completed,
                 "多分段影片与共用 metadata 已安全保存"));
+            CheckSidecarsBeforeCleanup(plan, committedOutputs, backups.Count > 0, cancellationToken);
+            copies.CheckBeforeCleanup();
             operationSucceeded = true;
             rollbackSucceeded = true;
             timing.Complete();
@@ -1169,6 +992,7 @@ public sealed class FileOrganizationService
         {
             timing.Begin("rollback");
             AppLog.Error("多分段保存计划失败，开始恢复文件", exception);
+            copies.Dispose();
             operationError = exception;
             var rollbackErrors = new List<Exception>();
             foreach (var moved in sameVolumeMoves.AsEnumerable().Reverse())
@@ -1232,10 +1056,7 @@ public sealed class FileOrganizationService
                     throw new TemporaryCleanupException(cleanupIssues, operationError);
                 if (cleanupIssues.Count == 0)
                     AppLog.Info("本次事务临时目录清理已确认完成");
-                if (!operationSucceeded && createdTargetDirectory)
-                {
-                    TryDeleteEmptyTree(plan.TargetDirectory);
-                }
+                if (!operationSucceeded) createdDirectories.Rollback();
             }
         }
     }
@@ -1270,7 +1091,7 @@ public sealed class FileOrganizationService
         bool replace,
         string? localPath,
         string? targetPath,
-        IReadOnlyList<SourceFileExpectation> expectations,
+        IReadOnlyDictionary<string, SourceFileExpectation> expectations,
         ICollection<LocalSidecarTransfer> transfers,
         ICollection<PlannedFileChange> changes,
         ICollection<string> overwriteConflicts,
@@ -1310,7 +1131,7 @@ public sealed class FileOrganizationService
         string description,
         string sourcePath,
         string destinationPath,
-        IReadOnlyList<SourceFileExpectation> expectations,
+        IReadOnlyDictionary<string, SourceFileExpectation> expectations,
         ICollection<LocalSidecarTransfer> transfers,
         ICollection<PlannedFileChange> changes,
         ICollection<string> overwriteConflicts,
@@ -1327,8 +1148,8 @@ public sealed class FileOrganizationService
         {
             return;
         }
-        var expectation = expectations.FirstOrDefault(item => PathsEqual(item.Path, sourcePath))
-            ?? throw new InvalidOperationException($"缺少 sidecar 指纹：{sourcePath}");
+        if (!expectations.TryGetValue(sourcePath, out var expectation))
+            throw new PreviewFileChangedException(sourcePath, "Missing fingerprint for migrated sidecar");
         transfers.Add(new LocalSidecarTransfer(role, sourcePath, destinationPath, expectation.ExpectedSha256));
         AddOverwriteConflict(destinationPath, File.Exists(destinationPath), overwriteConflicts);
         AddRetirePath(sourcePath, destinationPath, retirePaths);
@@ -1353,8 +1174,9 @@ public sealed class FileOrganizationService
         string? path,
         string? expectedHash,
         string description,
-        ICollection<SourceFileExpectation> expectations,
-        ICollection<string> blockingConflicts)
+        Dictionary<string, SourceFileExpectation> expectations,
+        ICollection<string> blockingConflicts,
+        CancellationToken token)
     {
         if (path is null)
         {
@@ -1365,66 +1187,60 @@ public sealed class FileOrganizationService
             blockingConflicts.Add($"{description} 已不存在，请重新选择影片：{path}");
             return;
         }
-        var currentHash = ComputeSha256(path);
+        var currentHash = expectations.GetValueOrDefault(path)?.ExpectedSha256 ?? ComputeSha256(path, token);
         if (!string.IsNullOrWhiteSpace(expectedHash) &&
             !string.Equals(currentHash, expectedHash, StringComparison.OrdinalIgnoreCase))
         {
             blockingConflicts.Add($"{description} 在载入后已被外部修改，请重新选择影片：{path}");
         }
-        expectations.Add(new SourceFileExpectation(path, expectedHash ?? currentHash, description));
+        expectations.TryAdd(path, new SourceFileExpectation(path, expectedHash ?? currentHash, description));
     }
 
-    private static void ValidateSourceExpectations(IEnumerable<SourceFileExpectation> expectations)
+    private static void ValidateSourceExpectations(IEnumerable<SourceFileExpectation> expectations, CancellationToken token)
     {
         foreach (var expectation in expectations)
         {
+            token.ThrowIfCancellationRequested();
             FileSystemPathSemantics.ValidateCanonicalPath(expectation.Path);
             if (!File.Exists(expectation.Path))
             {
-                throw new IOException($"{expectation.Description} 在预览后消失，未执行保存：{expectation.Path}");
+                throw new PreviewFileChangedException(expectation.Path, $"{expectation.Description} 在预览后消失");
             }
-            if (!string.Equals(ComputeSha256(expectation.Path), expectation.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(ComputeSha256(expectation.Path, token), expectation.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
             {
-                throw new IOException($"{expectation.Description} 在预览后发生变化，未执行保存：{expectation.Path}");
+                throw new PreviewFileChangedException(expectation.Path, $"{expectation.Description} 在预览后发生变化");
             }
         }
     }
 
-    private static void ValidateTargetExpectations(IEnumerable<TargetFileExpectation> expectations)
+    private static void ValidatePreviewFiles(SavePlan plan, CancellationToken token)
+    {
+        // In-place edits can describe the same NFO as an input and an output.
+        // Check identical expectations just once within this validation pass.
+        ValidateSourceExpectations(plan.SourceFileExpectations, token);
+        var verified = plan.SourceFileExpectations.Count > 0 && plan.PreviewTargetExpectations.Count > 0
+            ? plan.SourceFileExpectations.ToDictionary(e => e.Path, e => e.ExpectedSha256, FileSystemPathSemantics.PathComparer)
+            : null;
+        ValidateTargetExpectations(plan.PreviewTargetExpectations, token, verified);
+    }
+
+    private static void ValidateTargetExpectations(IEnumerable<TargetFileExpectation> expectations, CancellationToken token,
+        IReadOnlyDictionary<string, string>? verified = null)
     {
         foreach (var expectation in expectations)
         {
+            token.ThrowIfCancellationRequested();
             FileSystemPathSemantics.ValidateCanonicalPath(expectation.Path);
             FileSystemPathSemantics.ValidateUnambiguousPath(expectation.Path);
             var exists = File.Exists(expectation.Path);
             if (Directory.Exists(expectation.Path) || exists != expectation.Exists ||
                 new FileInfo(expectation.Path).LinkTarget is not null)
-                throw new IOException($"Target occupancy changed after preview: {expectation.Path}");
+                throw new PreviewFileChangedException(expectation.Path, "Target occupancy changed after preview");
             if (exists && expectation.ExpectedSha256 is { } hash &&
-                !string.Equals(ComputeSha256(expectation.Path), hash, StringComparison.OrdinalIgnoreCase))
-                throw new IOException($"Target contents changed after preview: {expectation.Path}");
+                !string.Equals(verified?.GetValueOrDefault(expectation.Path), hash, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(ComputeSha256(expectation.Path, token), hash, StringComparison.OrdinalIgnoreCase))
+                throw new PreviewFileChangedException(expectation.Path, "Target contents changed after preview");
         }
-    }
-
-    private static void ValidateBackedUpTarget(IEnumerable<TargetFileExpectation> expectations,
-        string originalPath, string backupPath)
-    {
-        var expected = expectations.FirstOrDefault(item => PathsEqual(item.Path, originalPath));
-        if (expected is null) return;
-        // Validate the bytes actually moved, closing the check-to-backup window. The backup
-        // is registered first, so any unexpected external version is restored on failure.
-        if (!expected.Exists || expected.ExpectedSha256 is { } hash &&
-            !string.Equals(ComputeSha256(backupPath), hash, StringComparison.OrdinalIgnoreCase))
-            throw new IOException($"Target changed while preparing its backup: {originalPath}");
-    }
-
-    private static void ValidateRetiredSource(IEnumerable<SourceFileExpectation> expectations,
-        string originalPath, string backupPath)
-    {
-        var expected = expectations.FirstOrDefault(item => PathsEqual(item.Path, originalPath));
-        if (expected is not null &&
-            !string.Equals(ComputeSha256(backupPath), expected.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
-            throw new IOException($"Source changed while preparing its retirement backup: {originalPath}");
     }
 
     private static IReadOnlyList<string> GetPlannedWritePaths(SavePlan plan, MovieMetadata metadata) =>
@@ -1460,20 +1276,30 @@ public sealed class FileOrganizationService
     private static string? NormalizePath(string? path) =>
         string.IsNullOrWhiteSpace(path) ? null : FileSystemPathSemantics.CanonicalizePath(path);
 
-    private static string ComputeSha256(string path)
+    private static string ComputeSha256(string path, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         using var stream = File.OpenRead(path);
-        return Convert.ToHexString(SHA256.HashData(stream));
+        return ComputeSha256(stream, token);
     }
 
-    private static async Task ValidateCopiedSourceAsync(string sourcePath, string? copiedSha256,
-        IProgress<FileTransactionProgress>? progress, CancellationToken cancellationToken)
+    private static string ComputeSha256(Stream stream, CancellationToken token)
     {
-        FileSystemPathSemantics.ValidateCanonicalPath(sourcePath);
-        if (!File.Exists(sourcePath) || copiedSha256 is not null &&
-            !string.Equals(await ComputeSha256Async(sourcePath, progress, cancellationToken, FileTransactionStage.VerifyingSource), copiedSha256,
-                StringComparison.OrdinalIgnoreCase))
-            throw new IOException($"来源影片在复制后发生变化，未移除来源：{sourcePath}");
+        token.ThrowIfCancellationRequested();
+        if (!token.CanBeCanceled) return Convert.ToHexString(SHA256.HashData(stream));
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(128 * 1024);
+        try
+        {
+            int read;
+            while ((read = stream.Read(buffer)) > 0)
+            {
+                token.ThrowIfCancellationRequested();
+                hash.AppendData(buffer, 0, read);
+            }
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }
+        finally { System.Buffers.ArrayPool<byte>.Shared.Return(buffer); }
     }
 
     private static void EnsureTargetCapacity(string sourceVideoPath, string targetDirectory)
@@ -1526,139 +1352,12 @@ public sealed class FileOrganizationService
         }
     }
 
-    private static async Task<string?> CopyMovieAsync(
-        string sourcePath,
-        string destinationPath,
-        bool computeSha256,
-        IProgress<FileTransactionProgress>? progress,
-        CancellationToken cancellationToken)
-    {
-        const int bufferSize = 1024 * 1024;
-        Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-        await using var source = new FileStream(
-            sourcePath,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            bufferSize,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
-        await using var destination = new FileStream(
-            destinationPath,
-            FileMode.CreateNew,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
-        using var hash = computeSha256
-            ? IncrementalHash.CreateHash(HashAlgorithmName.SHA256)
-            : null;
-        var buffer = GC.AllocateUninitializedArray<byte>(bufferSize);
-        var totalBytes = source.Length;
-        long copiedBytes = 0;
-        long lastReportedBytes = 0;
-        var lastPercentage = -1;
-        ReportProgress(FileTransactionStage.CopyingMovie, "正在复制影片到目标临时区…", 0, totalBytes, destinationPath);
-
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var read = await source.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
-            if (read == 0)
-            {
-                break;
-            }
-
-            hash?.AppendData(buffer, 0, read);
-            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-            copiedBytes += read;
-            var percentage = totalBytes <= 0 ? 100 : (int)(copiedBytes * 100L / totalBytes);
-            if (percentage != lastPercentage)
-            {
-                lastPercentage = percentage;
-                ReportProgress(
-                    FileTransactionStage.CopyingMovie,
-                    $"正在复制影片到目标临时区… {percentage}%",
-                    copiedBytes,
-                    totalBytes,
-                    destinationPath);
-                lastReportedBytes = copiedBytes;
-            }
-        }
-
-        await destination.FlushAsync(cancellationToken);
-        return hash is null ? null : Convert.ToHexString(hash.GetHashAndReset());
-
-        void ReportProgress(
-            FileTransactionStage stage,
-            string message,
-            long bytesProcessed,
-            long bytesTotal,
-            string temporaryPath) =>
-            progress?.Report(new FileTransactionProgress(
-                stage,
-                message,
-                bytesProcessed,
-                bytesTotal,
-                temporaryPath) { BytesAdvanced = bytesProcessed - lastReportedBytes });
-    }
-
-    private static async Task<string> ComputeSha256Async(
-        string path,
-        IProgress<FileTransactionProgress>? progress,
-        CancellationToken cancellationToken,
-        FileTransactionStage stage = FileTransactionStage.VerifyingMovie)
-    {
-        const int bufferSize = 1024 * 1024;
-        await using var stream = new FileStream(
-            path,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            bufferSize,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer = GC.AllocateUninitializedArray<byte>(bufferSize);
-        var totalBytes = stream.Length;
-        long processedBytes = 0;
-        long lastReportedBytes = 0;
-        var lastPercentage = -1;
-
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
-            if (read == 0)
-            {
-                break;
-            }
-
-            hash.AppendData(buffer, 0, read);
-            processedBytes += read;
-            var percentage = totalBytes <= 0 ? 100 : (int)(processedBytes * 100L / totalBytes);
-            if (percentage != lastPercentage)
-            {
-                lastPercentage = percentage;
-                progress?.Report(new FileTransactionProgress(
-                    stage,
-                    stage == FileTransactionStage.VerifyingSource ? "正在复核来源影片…" : $"正在校验目标影片 SHA-256… {percentage}%",
-                    processedBytes,
-                    totalBytes,
-                    stage == FileTransactionStage.VerifyingMovie ? path : null) { BytesAdvanced = processedBytes - lastReportedBytes });
-                lastReportedBytes = processedBytes;
-            }
-        }
-
-        return Convert.ToHexString(hash.GetHashAndReset());
-    }
-
     private static bool HasOutputs(SaveOptions options) =>
         options.WriteNfo || options.DownloadPoster || options.DownloadFanart || options.DownloadExtrafanart;
 
     private async Task<List<Exception>> RollbackAsync(
         SavePlan plan,
-        bool videoMoved,
         bool verifiedCopy,
-        bool targetVideoCommitted,
         bool sourceVideoRetired,
         string? sourceVideoBackupPath,
         TransactionFileOwnership? committedVideo,
@@ -1680,14 +1379,14 @@ public sealed class FileOrganizationService
                 }
             }
 
-            if (targetVideoCommitted)
+            if (committedVideo is not null)
             {
-                await TryRollbackAsync(() => committedVideo!.RetireAsync(plan.SourceVideoPath, _afterRollbackQuarantine), errors);
+                await TryRollbackAsync(() => committedVideo.RetireAsync(plan.SourceVideoPath, _afterRollbackQuarantine), errors);
             }
         }
-        else if (videoMoved)
+        else if (committedVideo is not null)
         {
-            await TryRollbackAsync(() => committedVideo!.RestoreAsync(plan.SourceVideoPath, _afterRollbackQuarantine), errors);
+            await TryRollbackAsync(() => committedVideo.RestoreAsync(plan.SourceVideoPath, _afterRollbackQuarantine), errors);
         }
         foreach (var output in committedOutputs.AsEnumerable().Reverse())
         {
@@ -1756,31 +1455,5 @@ public sealed class FileOrganizationService
         if (!Directory.Exists(root))
             throw new DirectoryNotFoundException($"The selected destination root is no longer available; it will not be recreated: {root}");
         FileSystemPathSemantics.ValidateExistingContainer(root);
-    }
-
-    private static void TryDeleteEmptyTree(string path)
-    {
-        try
-        {
-            if (!Directory.Exists(path))
-            {
-                return;
-            }
-            foreach (var directory in Directory.EnumerateDirectories(path).OrderByDescending(value => value.Length))
-            {
-                if (!Directory.EnumerateFileSystemEntries(directory).Any())
-                {
-                    Directory.Delete(directory);
-                }
-            }
-            if (!Directory.EnumerateFileSystemEntries(path).Any())
-            {
-                Directory.Delete(path);
-            }
-        }
-        catch (Exception exception)
-        {
-            AppLog.Warning($"无法清理空目录：{path}", exception);
-        }
     }
 }
