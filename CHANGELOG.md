@@ -1,5 +1,14 @@
 # Changelog
 
+## Windows 1.4.0 (unreleased)
+
+- Find movies by catalog number, title or filename with Ctrl+F. Keep checked movies across filters or choose **Check visible only**. Use F2 to edit and Ctrl+S to review checked movies.
+- Review the poster, full cover and details in a refreshed workspace. Check destination paths, transfer size and replacements before saving. Cancel while the app prepares a save.
+- Recheck every movie part before moving or copying it. Detect replacements after preview and changes to newly generated NFO files or images before publication.
+- Verify the source and published copy in parallel on large cross-drive transfers. Keep full SHA-256 verification on by default. Avoid rehashing untouched artwork when only metadata changes.
+- Track renames on exFAT without reporting false conflicts. During rollback, preserve replaced files and unrelated folders.
+- Keep shared stills in place when moving one movie out of a shared folder. Make them read-only in the viewer and recheck local images before deletion.
+
 ## Windows 1.3.0
 
 - Add videos and folders together, select recognized movies on import, and manage a collapsible queue with thumbnails.

@@ -1,15 +1,13 @@
 # Documentation
 
-Start with the platform guides for installation and builds. Maintained technical documents describe current behavior; dated evidence and release notes live in the archive.
+Use the platform guides to install a published build or compile the current source. The [screenshot gallery](SCREENSHOTS.md) identifies the build shown for each platform.
 
 ## Using and building
 
 | Platform | Guide | Tests | Release information |
 | --- | --- | --- | --- |
-| Windows | [Installation and build](../windows/README.md) | [Development and testing](windows/TESTING.md) | [Published releases](https://github.com/Noredge/JavMetaLite/releases/tag/v1.3.0) |
+| Windows | [Installation and build](../windows/README.md) | [Development and testing](windows/TESTING.md) | [Published release](https://github.com/Noredge/JavMetaLite/releases/latest) |
 | macOS | [Installation and build](../macos/README.md) · [Bundled first-launch guide](macos/PACKAGE.md) | [Core/full and manual checks](macos/TESTING.md) | [Current verification limits](macos/STATUS.md) · [Published release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) |
-
-[Screenshots](SCREENSHOTS.md) use synthetic data and state the version captured.
 
 ## Maintained technical documents
 
@@ -22,6 +20,6 @@ Start with the platform guides for installation and builds. Maintained technical
 
 ## Historical records
 
-[Archive index](archive/README.md): Windows version notes and earlier performance measurements. These are evidence for their original versions, not current acceptance results. Current macOS verification limits stay in [STATUS](macos/STATUS.md); older development status is available in Git history.
+[Earlier Windows releases and measurements](archive/README.md) · [Changelog](../CHANGELOG.md)
 
-Add ongoing requirements beside the relevant maintained guide. Put dated test reports and release records under `archive/`, link them from its index, and keep synthetic fixtures in `fixtures/`. Packaged license texts and first-launch instructions remain at the paths used by release tooling.
+Keep current requirements in the relevant guide and synthetic inputs in `fixtures/`. Store local test reports under the ignored `artifacts/` directory. Packaged licenses and first-launch instructions must stay at the paths used by release tooling.

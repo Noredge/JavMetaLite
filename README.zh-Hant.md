@@ -7,9 +7,7 @@
 [![Windows CI](https://github.com/Noredge/JavMetaLite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Noredge/JavMetaLite/actions/workflows/ci.yml)
 [![macOS CI](https://github.com/Noredge/JavMetaLite/actions/workflows/macos.yml/badge.svg?branch=main)](https://github.com/Noredge/JavMetaLite/actions/workflows/macos.yml)
 
-> Windows **1.3.0** · macOS **1.1.0**。
-
-用於本機影片資料審核與整理的 Windows／macOS 工具，支援單片編輯、批次處理及 Jellyfin 相容輸出。
+JavMetaLite 可逐部或批次整理本機影片。在同一頁核對影片資料、封面與完整封套，再將 NFO、海報和劇照存到影片旁，供 Jellyfin 讀取。支援 Windows 和 macOS。
 
 ## 下載
 
@@ -18,12 +16,18 @@
 | Windows **1.3.0** | Windows 10/11 x64 | [可攜 ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.3.0/JavMetaLite-v1.3.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.3.0) |
 | macOS **1.1.0** | Apple Silicon · macOS 15+ | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.1.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) |
 
-Windows 內建瀏覽器需要 WebView2；macOS 套件採用 ad-hoc 簽署、未公證，詳見[首次啟動指南](macos/README.md#first-launch)。Intel 尚未驗證。
+Windows 內建瀏覽器需要 WebView2。macOS 套件採用 ad-hoc 簽署，尚未公證，詳見[首次啟動指南](macos/README.md#first-launch)。Intel Mac 尚未驗證。
 
-Windows 版支援同時拖入影片和資料夾，匯入時可只選已辨識的影片。封面、完整封套與資料會顯示在同一頁，需要更多空間時可以收合佇列。
+## 介面預覽
 
-![Windows 1.3.0 的影片佇列、封面、完整封套與資料](docs/images/windows-1.3.0-workspace.zh-Hant.png)<br>
-<sub>Windows 1.3.0</sub>
+**Windows 1.4.0** 目前可從原始碼建置。上方提供的是已發行版本。
+
+按 `Ctrl+F` 可依番號、片名或檔名搜尋佇列。篩選後，隱藏的影片仍會保留勾選。若只想處理目前的結果，請按**僅勾選顯示項目**。
+
+[儲存預覽](docs/images/windows-1.4.0-save.zh-Hant.png)會列出目標路徑、待覆寫的檔案與跨磁碟傳輸量。跨磁碟移動預設使用完整 SHA-256 驗證。
+
+![Windows 1.4.0 的影片佇列、封面、完整封套與資料](docs/images/windows-1.4.0-workspace.zh-Hant.png)<br>
+<sub>Windows 1.4.0 · 原始碼建置版本</sub>
 
 ![macOS 1.1.0 影片資料與儲存設定](docs/images/macos-1.1.0-workspace.zh-Hant.png)<br>
 <sub>macOS 1.1.0</sub>

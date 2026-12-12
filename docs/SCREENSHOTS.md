@@ -1,22 +1,36 @@
 # Screenshots
 
-Both platforms use fictional movie metadata and artwork in these screenshots.
+All movie titles, images and paths shown here are fictional.
 
-## Windows 1.3.0
+## Windows 1.4.0 (source build)
 
-The queue shows the checked movies. Select a row to review its poster, full cover and metadata.
+Drop movies and folders into the workspace to review local NFO data alongside the poster and full cover.
 
-![Movie queue and details in the light theme](images/windows-1.3.0-workspace.en.png)
+![Movie queue and details in the light theme](images/windows-1.4.0-workspace.en.png)
 
-View the workspace in [简体中文](images/windows-1.3.0-workspace.zh-Hans.png), [繁體中文](images/windows-1.3.0-workspace.zh-Hant.png) or [日本語](images/windows-1.3.0-workspace.ja.png).
+[简体中文](images/windows-1.4.0-workspace.zh-Hans.png) · [繁體中文](images/windows-1.4.0-workspace.zh-Hant.png) · [日本語](images/windows-1.4.0-workspace.ja.png)
 
-![Movie workspace in the dark theme](images/windows-1.3.0-workspace-dark.en.png)
+### Find movies in the queue
 
-Open the artwork viewer to choose which stills to save with the movie.
+Press **Ctrl+F** to search by ID, title or filename. Here three movies match “COAST” and a fourth is still checked. Choose **Check visible only** to limit the next search or save to the three matches.
 
-![Artwork viewer with individual stills](images/windows-1.3.0-artwork.en.png)
+![Dark theme with three matches and one hidden checked movie](images/windows-1.4.0-workspace-dark.en.png)
 
-[简体中文剧照查看器](images/windows-1.3.0-artwork.zh-Hans.png)
+### Review changes before saving
+
+The preview shows the final paths, transfer size and verification mode. In this example, the movie will move to another drive and replacing the existing NFO requires confirmation.
+
+![Cross-drive save with full verification and one pending replacement](images/windows-1.4.0-save.en.png)
+
+[简体中文](images/windows-1.4.0-save.zh-Hans.png) · [繁體中文](images/windows-1.4.0-save.zh-Hant.png) · [日本語](images/windows-1.4.0-save.ja.png)
+
+### Inspect artwork
+
+Use the arrow keys to move between images. The filmstrip separates local files from online candidates when both are available. Stills shared by several movies are read-only here.
+
+![Artwork viewer with a local still and five thumbnails](images/windows-1.4.0-artwork.en.png)
+
+[简体中文图片查看器](images/windows-1.4.0-artwork.zh-Hans.png) · [Regenerate Windows screenshots](windows/TESTING.md#documentation-screenshots)
 
 ## macOS 1.1.0
 

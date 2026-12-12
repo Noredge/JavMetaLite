@@ -7,9 +7,7 @@
 [![Windows CI](https://github.com/Noredge/JavMetaLite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Noredge/JavMetaLite/actions/workflows/ci.yml)
 [![macOS CI](https://github.com/Noredge/JavMetaLite/actions/workflows/macos.yml/badge.svg?branch=main)](https://github.com/Noredge/JavMetaLite/actions/workflows/macos.yml)
 
-> Windows **1.3.0** · macOS **1.1.0**。
-
-ローカル動画の情報を確認・整理する Windows／macOS アプリです。単体編集と一括処理に対応し、Jellyfin 用のメタデータや画像を出力できます。
+JavMetaLite は Windows と macOS で使える動画整理アプリです。作品情報とジャケットを並べて確認し、Jellyfin で読み込める NFO、ポスター、スチル画像を動画と同じフォルダーに保存できます。複数作品の一括処理にも対応しています。
 
 ## ダウンロード
 
@@ -18,12 +16,18 @@
 | Windows **1.3.0** | Windows 10/11 x64 | [ポータブル ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.3.0/JavMetaLite-v1.3.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.3.0) |
 | macOS **1.1.0** | Apple Silicon · macOS 15 以降 | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.1.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) |
 
-Windows の内蔵ブラウザーには WebView2 が必要です。macOS 版はアドホック署名のみで未公証です。[初回起動ガイド](macos/README.md#first-launch)を参照してください。Intel は未検証です。
+Windows の内蔵ブラウザーには WebView2 が必要です。macOS 版はアドホック署名のみで未公証です。[初回起動ガイド](macos/README.md#first-launch)をご覧ください。Intel Mac は未検証です。
 
-Windows 版では動画とフォルダーをまとめてドロップし、品番を認識できた作品だけを取り込めます。ポスター、ジャケット全体、作品情報を同じ画面で確認でき、キューを閉じると表示領域が広がります。
+## 画面紹介
 
-![Windows 1.3.0 のキュー、ポスター、ジャケット全体、作品情報](docs/images/windows-1.3.0-workspace.ja.png)<br>
-<sub>Windows 1.3.0</sub>
+**Windows 1.4.0** は現在ソースからビルドできます。上の表からは公開済みのバージョンをダウンロードできます。
+
+`Ctrl+F` でキュー内の品番、タイトル、ファイル名を検索できます。絞り込んでも非表示の作品のチェックは残ります。検索結果だけを処理するには **表示中のみ選択** を押します。
+
+[保存前のプレビュー](docs/images/windows-1.4.0-save.ja.png)で保存先、上書きするファイル、転送量を確認できます。別ドライブへの移動時は、既定で SHA-256 による完全な検証を行います。
+
+![Windows 1.4.0 のキュー、ポスター、ジャケット全体、作品情報](docs/images/windows-1.4.0-workspace.ja.png)<br>
+<sub>Windows 1.4.0 · ソースからビルド</sub>
 
 ![macOS 1.1.0 の作品情報と保存設定](docs/images/macos-1.1.0-workspace.ja.png)<br>
 <sub>macOS 1.1.0</sub>
