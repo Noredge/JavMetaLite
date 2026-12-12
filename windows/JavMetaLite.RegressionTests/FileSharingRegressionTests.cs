@@ -11,7 +11,9 @@ internal static class FileSharingRegressionTests
     public static IReadOnlyList<RegressionTestCase> All { get; } =
     [
         new("sharing", "仅共享冲突有限重试，取消与其它错误不重试", TestPolicy),
+        new("sharing", "A busy preview target is retried without accepting changed contents", TestPreviewLock),
         new("sharing", "单片及多分段提交遇短暂占用后成功", TestTransientCommit),
+        new("sharing", "In-place save restores artwork if a movie is replaced during publication", TestLateMovieReplacement),
         new("sharing", "新封套被占用后取消，等待释放并完整回滚", () => TestLateLock(false)),
         new("sharing", "新封套持续被占用，回滚失败保留旧备份", () => TestLateLock(true))
     ];
@@ -81,6 +83,33 @@ internal static class FileSharingRegressionTests
         AssertEx.FileExists(source);
     }
 
+    private static async Task TestPreviewLock()
+    {
+        foreach (var multipart in new[] { false, true })
+        foreach (var changed in new[] { false, true })
+        {
+            using var fixture = new Fixture(multipart);
+            Task<OrganizedSaveResult> pending;
+            using (var held = File.Open(fixture.Fanart, FileMode.Open, FileAccess.Write, FileShare.None))
+            {
+                pending = fixture.Organizer.ExecuteAsync(fixture.Plan, fixture.Metadata, true);
+                if (changed) held.WriteByte(9);
+            }
+            if (changed)
+            {
+                await AssertEx.ThrowsAsync<PreviewFileChangedException>(() => pending, "Changed target was accepted.");
+                AssertEx.True(File.ReadAllBytes(fixture.Fanart).SequenceEqual(new byte[] { 9, 2, 3 }), "Edit lost.");
+            }
+            else
+            {
+                await pending;
+                AssertEx.True(new FileInfo(fixture.Fanart).Length > 3, "Unchanged target was not replaced.");
+            }
+            fixture.AssertVideosUnchanged();
+            fixture.Workspace.AssertNoTemporaryArtifacts();
+        }
+    }
+
     private static async Task TestTransientCommit()
     {
         foreach (var multipart in new[] { false, true })
@@ -139,6 +168,30 @@ internal static class FileSharingRegressionTests
             foreach (var file in result.CommittedFiles)
                 AssertEx.Equal(AssertEx.Sha256(file.Path), file.Sha256, "Retried commit recorded incorrect ownership evidence.");
             fixture.AssertVideosUnchanged();
+            fixture.Workspace.AssertNoTemporaryArtifacts();
+        }
+    }
+
+    private static async Task TestLateMovieReplacement()
+    {
+        foreach (var multipart in new[] { false, true })
+        {
+            using var fixture = new Fixture(multipart);
+            var part = fixture.Plan.VideoTransfers.Last();
+            AssertEx.False(part.WillMove, "Expected an in-place save.");
+            var prior = part.SourcePath + ".original";
+            var progress = new InlineProgress<FileTransactionProgress>(update =>
+            {
+                if (update.Stage != FileTransactionStage.Completed) return;
+                File.Move(part.SourcePath, prior);
+                File.WriteAllBytes(part.SourcePath, [9, 9, 9, 9]);
+            });
+            await AssertEx.ThrowsAsync<PreviewFileChangedException>(() =>
+                fixture.Organizer.ExecuteAsync(fixture.Plan, fixture.Metadata, true, default, progress),
+                "Artwork was saved for a different movie.");
+            AssertEx.FileExists(prior);
+            AssertEx.True(File.ReadAllBytes(part.SourcePath).SequenceEqual(new byte[] { 9, 9, 9, 9 }), "Replacement lost.");
+            AssertEx.Equal(fixture.OldFanartHash, AssertEx.Sha256(fixture.Fanart));
             fixture.Workspace.AssertNoTemporaryArtifacts();
         }
     }

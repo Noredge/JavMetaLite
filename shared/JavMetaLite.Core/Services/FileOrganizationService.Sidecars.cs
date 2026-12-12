@@ -59,9 +59,9 @@ public sealed partial class FileOrganizationService
 
     private sealed record StagedSidecar(string StagedPath, string FinalPath, string ExpectedHash);
 
-    private static List<StagedSidecar> StageSidecars(SavePlan plan, SaveResult generated, string root, CancellationToken token)
+    private static async Task<List<StagedSidecar>> StageSidecarsAsync(SavePlan plan, SaveResult generated, string root, CancellationToken token)
     {
-        ValidatePreviewFiles(plan, token);
+        await ValidatePreviewFilesAsync(plan, token);
         var staged = new[] { generated.NfoPath, generated.PosterPath, generated.FanartPath }
             .OfType<string>().Concat(generated.ExtrafanartPaths)
             .Select(path => new StagedSidecar(path, Path.Combine(plan.TargetDirectory, Path.GetRelativePath(root, path)),
@@ -180,15 +180,22 @@ public sealed partial class FileOrganizationService
         bool hasBackups, CancellationToken token)
     {
         ValidateStillOwnership(plan);
-        if (!hasBackups) return;
         // A large movie copy can leave published sidecars visible for a long
         // time. Do not discard their originals based on a stale staging hash.
-        foreach (var output in committed)
+        if (hasBackups)
         {
-            output.VerifyIdentityAndMetadata(output.Path);
-            if (!string.Equals(ComputeSha256(output.Path, token), output.Sha256, StringComparison.OrdinalIgnoreCase))
-                throw new PreviewFileChangedException(output.Path, "Published sidecar changed before cleanup");
-            output.VerifyIdentityAndMetadata(output.Path);
+            foreach (var output in committed)
+            {
+                output.VerifyIdentityAndMetadata(output.Path);
+                if (!string.Equals(ComputeSha256(output.Path, token), output.Sha256, StringComparison.OrdinalIgnoreCase))
+                    throw new PreviewFileChangedException(output.Path, "Published sidecar changed before cleanup");
+                output.VerifyIdentityAndMetadata(output.Path);
+            }
         }
+
+        // In-place parts have no move or retirement step to catch a movie
+        // replaced while its metadata or artwork was being published.
+        foreach (var part in plan.VideoTransfers)
+            if (!part.WillMove) part.VerifySource();
     }
 }

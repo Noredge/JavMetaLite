@@ -506,7 +506,7 @@ public sealed partial class FileOrganizationService
             throw new FileNotFoundException("执行前找不到原影片，未进行任何更改。", plan.SourceVideoPath);
         }
         plan.VideoTransfers.Single().VerifySource();
-        ValidatePreviewFiles(plan, cancellationToken);
+        await ValidatePreviewFilesAsync(plan, cancellationToken);
         if (plan.VideoWillMove && (File.Exists(plan.TargetVideoPath) || Directory.Exists(plan.TargetVideoPath)))
         {
             throw new IOException($"目标影片已经存在，未进行任何更改：{plan.TargetVideoPath}");
@@ -581,7 +581,7 @@ public sealed partial class FileOrganizationService
                 : new SaveResult(null, null, null, [], false);
 
             timing.Begin("stageAndVerify");
-            var mappings = StageSidecars(plan, stagedResult, sourceStagingRoot, cancellationToken);
+            var mappings = await StageSidecarsAsync(plan, stagedResult, sourceStagingRoot, cancellationToken);
 
             if (!Directory.Exists(plan.TargetDirectory))
             {
@@ -780,7 +780,7 @@ public sealed partial class FileOrganizationService
             }
         }
 
-        ValidatePreviewFiles(plan, cancellationToken);
+        await ValidatePreviewFilesAsync(plan, cancellationToken);
         var currentConflicts = GetPlannedWritePaths(plan, metadata).Where(File.Exists).ToArray();
         if (currentConflicts.Length > 0 && !allowOverwrite)
         {
@@ -852,7 +852,7 @@ public sealed partial class FileOrganizationService
                 : new SaveResult(null, null, null, [], false);
 
             timing.Begin("stageAndVerify");
-            var mappings = StageSidecars(plan, stagedResult, sourceStagingRoot, cancellationToken);
+            var mappings = await StageSidecarsAsync(plan, stagedResult, sourceStagingRoot, cancellationToken);
 
             if (!Directory.Exists(plan.TargetDirectory))
             {
@@ -1212,6 +1212,11 @@ public sealed partial class FileOrganizationService
             }
         }
     }
+
+    // Retry only the read-only pass. After a lock clears, compare all inputs
+    // and targets with the same preview, without repeating any writes.
+    private static Task ValidatePreviewFilesAsync(SavePlan plan, CancellationToken token) =>
+        FileSharingRetry.RunAsync(() => ValidatePreviewFiles(plan, token), "validate-preview", plan.SourceVideoPath, token);
 
     private static void ValidatePreviewFiles(SavePlan plan, CancellationToken token)
     {
