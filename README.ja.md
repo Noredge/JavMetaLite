@@ -16,6 +16,8 @@ JavMetaLite は Windows と macOS で使える動画整理アプリです。作�
 | Windows **1.4.0** | Windows 10/11 x64 | [ポータブル ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.0/JavMetaLite-v1.4.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.0) |
 | macOS **1.1.0** | Apple Silicon · macOS 15 以降 | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.1.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) |
 
+macOS **1.2.0** の ZIP 公開前に試すには、[ソースからビルド](macos/README.md#build-and-test)してください。[1.2.0 の変更点](CHANGELOG.md#macos-120)
+
 Windows の内蔵ブラウザーには WebView2 が必要です。macOS 版はアドホック署名のみで未公証です。[初回起動ガイド](macos/README.md#first-launch)をご覧ください。Intel Mac は未検証です。
 
 ## 画面紹介
@@ -23,10 +25,10 @@ Windows の内蔵ブラウザーには WebView2 が必要です。macOS 版は�
 ![Windows 1.4.0 のキュー、ポスター、ジャケット全体、作品情報](docs/images/windows-1.4.0-workspace.ja.png)<br>
 <sub>Windows 1.4.0</sub>
 
-![macOS の作品一覧、ローカル画像と保存設定](docs/images/macos-source-workspace.ja.png)<br>
-<sub>macOS · 開発版（未リリース）</sub>
+![macOS の作品一覧、ローカル画像と保存設定](docs/images/macos-1.2.0-workspace.ja.png)<br>
+<sub>macOS 1.2.0</sub>
 
-開発版では、保存前の変更内容と操作結果を作品ごとに折りたたんで表示します。作品をクリックすると変更の詳細を確認でき、保存後は結果から Finder でファイルの場所を開けます。
+保存前の変更内容と操作結果を作品ごとに折りたたんで表示します。作品をクリックすると変更の詳細を確認でき、保存後はファイル名をクリックして Finder で保存先を開けます。
 
 [その他のスクリーンショット](docs/SCREENSHOTS.md) · 画像とデータは合成デモです。
 

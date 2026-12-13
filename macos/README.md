@@ -1,15 +1,17 @@
 # JavMetaLite for macOS
 
-A native editor for reviewing movie metadata and artwork, editing local NFO files and organizing media. Version **1.1.0** runs on Apple Silicon and requires macOS 15 or later. Windows has its own release and download.
+A native editor for reviewing movie metadata and artwork, editing local NFO files and organizing media. Version **1.2.0** targets Apple Silicon and requires macOS 15 or later. Windows has its own release and download.
 
 ## Run
 
+[Build macOS 1.2.0 from source](#build-and-test) to try the [new workbench and per-movie save previews](../CHANGELOG.md#macos-120) before the 1.2.0 ZIP is published.
+
 Download the published [macOS 1.1.0](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0), extract the [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.1.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) and open `JavMetaLite.app`. Apple Silicon and macOS 15+ are required; no .NET installation is needed. The package is ad-hoc signed, without Developer ID or notarization; Gatekeeper acceptance is not established. Intel is unverified. This is the project’s GitHub distribution format; it does not mean Apple has verified the publisher or scanned the app.
 
-![Movie queue, local artwork, metadata and save settings](../docs/images/macos-source-workspace.en.png)<br>
-<sub>Source preview · Unreleased</sub>
+![Movie queue, local artwork, metadata and save settings](../docs/images/macos-1.2.0-workspace.en.png)<br>
+<sub>macOS 1.2.0</sub>
 
-[Source screenshots](../docs/SCREENSHOTS.md#macos-source-build) · [Published 1.1.0 screenshots](../docs/SCREENSHOTS.md#macos-110)
+[1.2.0 screenshots](../docs/SCREENSHOTS.md#macos-120) · [Published 1.1.0 screenshots](../docs/SCREENSHOTS.md#macos-110)
 
 ## First launch
 
@@ -23,7 +25,7 @@ Package integrity, Developer ID, notarization, system assessment and successful 
 
 Dropping a movie reads its ID, local NFO and images. Choose a **Query source** and click **Search Metadata** (Command-R) to fetch online results. A folder or multipart scan opens a local selection sheet. **Look Up ID** (Command-K) lets you enter a number, choose a source and click **Search Metadata** without a file. Use **Link Movie** to attach the reviewed result before saving.
 
-### Current source build
+### Working in 1.2.0
 
 Use the globe beside **Search Metadata** to pick a provider. The **Result source** menu by the movie ID switches between available metadata sources, preserving manual fields and selected images. Click a field or **Edit details** to edit and compare candidates. **Done** applies the edits to the review.
 
@@ -37,7 +39,9 @@ During a move, progress refers to the current copy or verification stage. The fi
 
 In **Operation Results**, click a movie to see provider attempts, warnings or output files. Click a filename to reveal it in Finder. **View Results** reopens the most recent report with the rows collapsed.
 
-Manual web import captures the page you select and closes after a successful import. Website verification takes place in the app’s WebKit session. To remove a local image from disk in 1.1.0, use Finder.
+Manual web import captures the page you select and closes after a successful import. Website verification takes place in the app’s WebKit session.
+
+To remove a local image in 1.2.0, select it in **Choose images**, open the **•••** menu and choose **Move local image to Trash…**. Check the listed paths before confirming. This action is separate from saving metadata.
 
 If the engine process exits, the recovery screen retains the last review and unsent drafts. Export Review writes a JSON reference; quitting or closing offers export first, or a separately confirmed end without export. Canceling or failing export keeps the session open. A response timeout while the process remains alive still requires status reconciliation. Exports do not confirm disk outcomes or replay saves; reopen the app, inspect transaction recovery and reread files before reapplying edits.
 
@@ -62,7 +66,7 @@ Command-O imports, Command-F searches the queue, Command-R queries the current m
 
 The image viewer offers side arrows, Close on the left, Fit and Actual Size. Mouse wheel/pinch zoom, precise trackpad pan and Command-scroll zoom are native adapters; physical-device acceptance remains separate from API tests. Cached-source selection does not start a new query, and late image results cannot replace another review.
 
-[Release notes](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) · [Verified scope](../docs/macos/STATUS.md) · [Testing](../docs/macos/TESTING.md) · [Architecture](../docs/macos/ARCHITECTURE.md) · [Protocol](../docs/macos/PROTOCOL.md) · [Safety](../docs/macos/SAFETY-MATRIX.md) · [Releasing](../docs/macos/RELEASING.md)
+[1.2.0 changes](../CHANGELOG.md#macos-120) · [1.1.0 release notes](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) · [Verified scope](../docs/macos/STATUS.md) · [Testing](../docs/macos/TESTING.md) · [Architecture](../docs/macos/ARCHITECTURE.md) · [Protocol](../docs/macos/PROTOCOL.md) · [Safety](../docs/macos/SAFETY-MATRIX.md) · [Releasing](../docs/macos/RELEASING.md)
 
 [MIT license](../LICENSE) · [Third-party notices](../THIRD_PARTY_NOTICES.md).
 

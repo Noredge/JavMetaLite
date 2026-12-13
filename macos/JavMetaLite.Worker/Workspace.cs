@@ -8,6 +8,7 @@ namespace JavMetaLite.Worker;
 
 internal sealed partial class Workspace : IAsyncDisposable
 {
+    private static readonly string WorkerVersion = typeof(Workspace).Assembly.GetName().Version!.ToString(3);
     private readonly object _gate = new();
     private readonly RpcWriter _wire;
     private readonly Dictionary<string, Entry> _jobs = [];
@@ -75,7 +76,7 @@ internal sealed partial class Workspace : IAsyncDisposable
             if (!p.TryGetProperty("protocolVersion", out var version) || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var n) || n != 1)
             { _initialized = false; throw new RpcError(-32010, "PROTOCOL_VERSION_MISMATCH", "Client and bundled engine versions do not match."); }
             _initialized = true;
-            return new { protocolVersion = 1, workerVersion = "1.1.0", sessionId = _sessionId, cacheRoot = _cacheRoot,
+            return new { protocolVersion = 1, workerVersion = WorkerVersion, sessionId = _sessionId, cacheRoot = _cacheRoot,
                 capabilities = new { lookupById = true, readLocal = true, searchLibreDmm = true, writeNfo = true, searchR18Dev = true, writeArtwork = true, organizeVideo = true, manualBrowserImport = true, localArtworkTrash = true, batchSave = true, confirmParts = true, discoverInputs = true, selectReviewSource = true, artworkPreviewLeases = true, transactionRecovery = true },
                 discoveryLimits = new { maximumTokens = MaximumDiscoveries, maximumItems = MaximumDiscoveryItems, maximumResultBytes = MaximumDiscoveryBytes, expiresAfterSeconds = DiscoveryLifetime.TotalSeconds } };
         }

@@ -1,4 +1,4 @@
-# JavMetaLite 1.0 for macOS
+# JavMetaLite 1.2.0 for macOS
 
 Verify the ZIP against the SHA-256 on the project's GitHub Release, extract the
 complete ZIP and move JavMetaLite.app to Applications. Keep its internal
@@ -41,8 +41,10 @@ folders you intend to edit, and test with disposable media before real files.
 
 The Worker is launched from Contents/Helpers/JavMetaLiteWorker.bundle. App data,
 diagnostics and recovery journals belong to the normal user Library locations,
-not the app folder. Save previews must be reviewed before writing metadata or
-organizing media. Moving images to macOS Trash uses its own confirmation.
+not the app folder. By default, expand a movie in the save preview to inspect
+its changes. Confirming applies the entire plan, including collapsed rows.
+If you opt to skip the preview, the Worker still validates the plan before
+writing. Moving images to macOS Trash uses its own confirmation.
 
 BUILD-MANIFEST.json records the exact source-input hashes, pinned toolchain,
 resolved dependency hashes and requested build/signing mode. The external ZIP

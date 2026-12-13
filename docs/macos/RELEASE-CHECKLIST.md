@@ -1,11 +1,12 @@
 # macOS 发布检查
 
-macOS **1.1.0 / macos-v1.1.0** 按以下清单发布。执行命令见 [RELEASING](RELEASING.md) 和 [TESTING](TESTING.md)，已记录范围与限制见 [STATUS](STATUS.md)。
+本次准备发布 macOS **1.2.0**（构建号 **54**），计划使用标签 `macos-v1.2.0`。执行命令见 [RELEASING](RELEASING.md) 和 [TESTING](TESTING.md)，已记录范围与限制见 [STATUS](STATUS.md)。
 
 ## 版本与来源
 
 - App 版本、build、标签、四语 README 与 Release 文案一致；Windows 单独提供便携包并设为 Latest。
 - 冻结提交及发布标签的 Mac、Windows **full** 门禁均通过。PR head、CI 实际 merge checkout 和打包提交分别记录。
+- 合并后核对发布提交与最终打包来源。公开下载验证通过后，将四语 README 和 Mac 指南的下载链接切换到 1.2.0，并更新发布状态和验证记录。
 - 包来自干净源码；源码输入、工具链、依赖锁、许可证与 notices 完整。ZIP、外部清单、包内清单和 SHA-256 对应同一产物。
 
 ## 包与业务保护

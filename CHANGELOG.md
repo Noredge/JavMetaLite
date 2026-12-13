@@ -1,6 +1,8 @@
 # Changelog
 
-## macOS (unreleased)
+## macOS 1.2.0
+
+Build 54 · [Screenshots](docs/SCREENSHOTS.md#macos-120) · [Build from source](macos/README.md#build-and-test)
 
 - Review local artwork and metadata side by side, compare field sources and choose stills from the workbench.
 - Filter large queues while keeping checked movies in scope. **Check visible only** limits the next batch to the current matches.

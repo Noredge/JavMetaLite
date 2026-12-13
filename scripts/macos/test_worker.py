@@ -5,6 +5,7 @@ import http.server
 import json
 import os
 from pathlib import Path
+import plistlib
 import queue
 import struct
 import subprocess
@@ -268,6 +269,8 @@ class WorkerTests(unittest.TestCase):
         with Worker(self.temp.name, initialize=False, stderr_bytes=2 * 1024 * 1024) as worker:
             self.reason(worker.request('workspace.getSnapshot'), 'NOT_INITIALIZED')
             hello = worker.request('initialize', {'protocolVersion': 1, 'futureOptional': {'ignored': True}}, fragment=True)['result']
+            app = plistlib.loads((ROOT / 'macos/JavMetaLiteMac/Resources/Info.plist').read_bytes())
+            self.assertEqual(app['CFBundleShortVersionString'], hello['workerVersion'])
             self.assertTrue(hello['capabilities']['writeNfo'])
             self.assertTrue(hello['capabilities']['writeArtwork'])
             self.assertTrue(hello['capabilities']['searchR18Dev'])

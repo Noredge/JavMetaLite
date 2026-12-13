@@ -16,6 +16,8 @@ JavMetaLite 可逐部或批次整理本機影片。在同一頁核對影片資�
 | Windows **1.4.0** | Windows 10/11 x64 | [可攜 ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.0/JavMetaLite-v1.4.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.0) |
 | macOS **1.1.0** | Apple Silicon · macOS 15+ | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.1.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) |
 
+macOS **1.2.0** 安裝包發行前，可先[從原始碼建置](macos/README.md#build-and-test)。[查看 1.2.0 更新內容](CHANGELOG.md#macos-120)
+
 Windows 內建瀏覽器需要 WebView2。macOS 套件採用 ad-hoc 簽署，尚未公證，詳見[首次啟動指南](macos/README.md#first-launch)。Intel Mac 尚未驗證。
 
 ## 介面預覽
@@ -23,10 +25,10 @@ Windows 內建瀏覽器需要 WebView2。macOS 套件採用 ad-hoc 簽署，尚�
 ![Windows 1.4.0 的影片佇列、封面、完整封套與資料](docs/images/windows-1.4.0-workspace.zh-Hant.png)<br>
 <sub>Windows 1.4.0</sub>
 
-![macOS 工作區中的影片佇列、本機圖片與儲存設定](docs/images/macos-source-workspace.zh-Hant.png)<br>
-<sub>macOS · 原始碼預覽，尚未發行</sub>
+![macOS 工作區中的影片佇列、本機圖片與儲存設定](docs/images/macos-1.2.0-workspace.zh-Hant.png)<br>
+<sub>macOS 1.2.0</sub>
 
-新版的儲存預覽與操作結果依影片分組，預設收合。展開單部影片即可核對變更，儲存後可從結果直接在 Finder 中找到檔案。
+儲存預覽與操作結果依影片分組，預設收合。展開單部影片即可核對變更，儲存後可點選結果中的檔名，在 Finder 中找到檔案。
 
 [更多擷圖](docs/SCREENSHOTS.md) · 圖片與資料均為合成示範。
 
