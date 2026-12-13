@@ -94,7 +94,7 @@
 "confirmSave" = "Confirm Save";
 "saveDefaults" = "Save Defaults";
 "privacy" = "Privacy & Scope";
-"privacyMessage" = "No telemetry. Looking up an ID or adding a movie with a recognized ID and no local NFO contacts your selected sources. Reviews are kept for this session.";
+"privacyMessage" = "Import reads local files. Searches, web browsing and loading online images contact the relevant sites. The queue and drafts last for this session. No telemetry.";
 "savePreferences" = "Save Preferences";
 "preservedField" = "Preserved by existing NFO rules; not directly editable.";
 "field.id" = "Movie ID";
@@ -411,7 +411,7 @@
 "save" = "Save";
 "skipSavePreview" = "Skip save preview";
 "skipSavePreviewHelp" = "Saves directly after checking the plan, including replacing existing NFO and artwork. Conflicts still stop the save; videos are never overwritten.";
-"saveSafeguards" = "Checks conflicts and file changes before saving.";
+"saveSafeguards" = "Existing NFO files and images may be replaced. Conflicts and file changes still block saving.";
 "previewEnabledNote" = "Preview changes before confirming the save.";
 "toggleQueue" = "Show or hide queue";
 "customSources" = "Custom sources";

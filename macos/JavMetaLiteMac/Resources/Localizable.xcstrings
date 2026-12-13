@@ -2638,25 +2638,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No telemetry. Looking up an ID or adding a movie with a recognized ID and no local NFO contacts your selected sources. Reviews are kept for this session."
+            "value": "Import reads local files. Searches, web browsing and loading online images contact the relevant sites. The queue and drafts last for this session. No telemetry."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无遥测。查番号或添加已识别番号且没有本地 NFO 的影片时，会访问所选来源。队列和草稿保留在本次会话。"
+            "value": "导入仅读取本地文件。查询资料、浏览网页和加载在线图片时会连接相应网站。队列和草稿只保留到本次退出。应用不收集遥测数据。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "テレメトリはありません。品番検索時、または品番を認識しローカル NFO がない動画の追加時に、選択した取得元に接続します。キューと下書きは現在のセッション内に保持されます。"
+            "value": "読み込みはローカルのみです。検索、ウェブ閲覧、オンライン画像の取得時は各サイトに接続します。キューと下書きは終了時に消去されます。利用状況は送信しません。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "無遙測。查番號或加入已辨識番號且沒有本機 NFO 的影片時，會存取所選來源。佇列與草稿保留在本次工作階段。"
+            "value": "匯入僅讀取本機檔案。查詢資料、瀏覽網頁和載入線上圖片時會連線至相關網站。結束應用程式後不保留佇列和草稿。應用程式不收集遙測資料。"
           }
         }
       }
@@ -11682,25 +11682,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Checks conflicts and file changes before saving."
+            "value": "Existing NFO files and images may be replaced. Conflicts and file changes still block saving."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "保存前仍检查冲突和文件变动。"
+            "value": "已有的 NFO 和图片可能被替换。发生冲突或文件变动时仍会停止保存。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "儲存前仍檢查衝突與檔案變動。"
+            "value": "既有的 NFO 和圖片可能會被取代。發生衝突或檔案變動時仍會停止儲存。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "保存前に競合とファイルの変更を確認します。"
+            "value": "既存の NFO と画像を置き換える場合があります。競合やファイルの変更があれば保存を中止します。"
           }
         }
       }

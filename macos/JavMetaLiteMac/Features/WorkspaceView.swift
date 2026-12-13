@@ -414,6 +414,7 @@ struct QueueRow: View {
 
 struct SaveInspector: View {
     @EnvironmentObject var store: WorkspaceStore
+    @Environment(\.colorScheme) private var colorScheme
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
@@ -444,6 +445,8 @@ struct SaveInspector: View {
                             Text(tr("sourceNumberFolder")).tag("SourceNumberFolder").disabled(!store.supportsOrganization)
                             Text(tr("customNumberFolder")).tag("CustomRootNumberFolder").disabled(!store.supportsOrganization)
                         }.labelsHidden()
+                            // NSPopUpButton can keep its old title color across a live theme switch.
+                            .id(colorScheme)
                         if store.targetMode == "CustomRootNumberFolder" {
                             Button(tr("chooseOrganizationRoot")) { store.chooseOrganizationRoot() }
                             Text(store.customRootDirectory.isEmpty ? tr("chooseRootRequired") : store.customRootDirectory).font(.caption).textSelection(.enabled)

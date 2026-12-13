@@ -191,31 +191,69 @@ enum SaveReviewText {
 
 struct SettingsView: View {
     @EnvironmentObject var store: WorkspaceStore
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        Form {
-            Section(tr("appearanceAndLanguage")) {
-                Picker(tr("appearance"), selection: Binding(get: { store.appearance }, set: store.changeAppearance)) {
-                    Text(tr("followSystem")).tag("system"); Text(tr("lightAppearance")).tag("light"); Text(tr("darkAppearance")).tag("dark")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 17) {
+                group("appearanceAndLanguage", icon: "circle.lefthalf.filled") {
+                    HStack {
+                        Text(tr("appearance")).accessibilityHidden(true)
+                        Spacer()
+                        Picker(tr("appearance"), selection: Binding(get: { store.appearance }, set: store.changeAppearance)) {
+                            Text(tr("followSystem")).tag("system")
+                            Text(tr("lightAppearance")).tag("light")
+                            Text(tr("darkAppearance")).tag("dark")
+                        }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                    }
+                    Divider()
+                    HStack {
+                        Text(tr("interfaceLanguage")).accessibilityHidden(true)
+                        Spacer()
+                        Picker(tr("interfaceLanguage"), selection: Binding(get: { store.language }, set: store.changeLanguage)) {
+                            ForEach(AppLanguage.allCases) { Text($0.nativeName).tag($0.rawValue) }
+                        }.labelsHidden().fixedSize().id(colorScheme)
+                    }
+                    note("languageNote")
                 }
-                Picker(tr("interfaceLanguage"), selection: Binding(get: { store.language }, set: store.changeLanguage)) {
-                    ForEach(AppLanguage.allCases) { Text($0.nativeName).tag($0.rawValue) }
+                group("saveDefaults", icon: "square.and.arrow.down") {
+                    Toggle(isOn: $store.includeIDInTitle) { HStack { Text(tr("includeIDTitle")); Spacer() } }
+                    Divider()
+                    Toggle(isOn: $store.skipSavePreview) { HStack { Text(tr("skipSavePreview")); Spacer() } }
+                        .help(tr("skipSavePreviewHelp"))
+                    note(store.skipSavePreview ? "saveSafeguards" : "previewEnabledNote")
                 }
-                Text(tr("languageNote")).font(.caption).foregroundStyle(.secondary)
-            }
-            Section(tr("saveDefaults")) {
-                Toggle(tr("includeIDTitle"), isOn: $store.includeIDInTitle)
-                Toggle(tr("skipSavePreview"), isOn: $store.skipSavePreview).help(tr("skipSavePreviewHelp"))
-                Text(tr(store.skipSavePreview ? "saveSafeguards" : "previewEnabledNote")).font(.caption).foregroundStyle(.secondary)
-            }
-            Section(tr("privacy")) {
-                Text(tr("privacyMessage")).font(.callout)
-                Text(tr(store.supportsArtwork ? "fullOutputNote" : "nfoOnlyNote")).font(.caption).foregroundStyle(.secondary)
-                Button(tr("openLogs")) { store.openLogs() }.disabled(store.logRoot == nil)
-                if let dataRoot = store.dataRoot { Text(dataRoot).font(.caption2).foregroundStyle(.secondary).textSelection(.enabled) }
-            }
-            Section {
-                Text(tr("preferencesSavedAutomatically")).font(.caption).foregroundStyle(.secondary)
-            }
-        }.formStyle(.grouped).padding(8)
+                group("privacy", icon: "hand.raised") {
+                    Text(tr("privacyMessage")).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    note(store.supportsArtwork ? "fullOutputNote" : "nfoOnlyNote")
+                    Divider()
+                    HStack(spacing: 12) {
+                        if let path = store.dataRoot {
+                            Text(path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                .truncationMode(.middle).textSelection(.enabled).help(path)
+                        }
+                        Spacer(minLength: 0)
+                        Button { store.openLogs() } label: { Label(tr("openLogs"), systemImage: "folder") }
+                            .disabled(store.logRoot == nil).fixedSize()
+                    }
+                }
+                note("preferencesSavedAutomatically").frame(maxWidth: .infinity)
+            }.padding(20)
+        }.background(FilmDesk.paper).tint(FilmDesk.accent).toggleStyle(.switch)
+    }
+
+    private func note(_ key: String) -> some View {
+        Text(tr(key)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func group<Content: View>(_ key: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Label { Text(tr(key)) } icon: { Image(systemName: icon).foregroundStyle(FilmDesk.accent) }
+                .font(.headline).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 8, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                .background(FilmDesk.surface, in: RoundedRectangle(cornerRadius: 10))
+                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(FilmDesk.line) }
+        }
     }
 }

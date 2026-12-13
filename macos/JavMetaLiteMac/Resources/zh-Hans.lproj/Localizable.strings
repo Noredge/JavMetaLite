@@ -94,7 +94,7 @@
 "confirmSave" = "确认保存";
 "saveDefaults" = "默认保存设置";
 "privacy" = "隐私与功能范围";
-"privacyMessage" = "无遥测。查番号或添加已识别番号且没有本地 NFO 的影片时，会访问所选来源。队列和草稿保留在本次会话。";
+"privacyMessage" = "导入仅读取本地文件。查询资料、浏览网页和加载在线图片时会连接相应网站。队列和草稿只保留到本次退出。应用不收集遥测数据。";
 "savePreferences" = "保存偏好";
 "preservedField" = "按现有 NFO 规则保留，不支持直接编辑。";
 "field.id" = "番号";
@@ -411,7 +411,7 @@
 "save" = "保存";
 "skipSavePreview" = "跳过保存预览";
 "skipSavePreviewHelp" = "检查计划后直接保存，包括替换已有 NFO 和图片。冲突仍会阻止保存，不覆盖视频。";
-"saveSafeguards" = "保存前仍检查冲突和文件变动。";
+"saveSafeguards" = "已有的 NFO 和图片可能被替换。发生冲突或文件变动时仍会停止保存。";
 "previewEnabledNote" = "先预览磁盘变更，再确认保存。";
 "toggleQueue" = "显示或隐藏队列";
 "customSources" = "自定义来源";

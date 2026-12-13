@@ -94,7 +94,7 @@
 "confirmSave" = "確認儲存";
 "saveDefaults" = "預設儲存設定";
 "privacy" = "隱私與功能範圍";
-"privacyMessage" = "無遙測。查番號或加入已辨識番號且沒有本機 NFO 的影片時，會存取所選來源。佇列與草稿保留在本次工作階段。";
+"privacyMessage" = "匯入僅讀取本機檔案。查詢資料、瀏覽網頁和載入線上圖片時會連線至相關網站。結束應用程式後不保留佇列和草稿。應用程式不收集遙測資料。";
 "savePreferences" = "儲存偏好";
 "preservedField" = "按現有 NFO 規則保留，不支援直接編輯。";
 "field.id" = "番號";
@@ -411,7 +411,7 @@
 "save" = "儲存";
 "skipSavePreview" = "略過儲存預覽";
 "skipSavePreviewHelp" = "檢查計畫後直接儲存，包括替換現有 NFO 和圖片。衝突仍會阻止儲存，不覆寫影片。";
-"saveSafeguards" = "儲存前仍檢查衝突與檔案變動。";
+"saveSafeguards" = "既有的 NFO 和圖片可能會被取代。發生衝突或檔案變動時仍會停止儲存。";
 "previewEnabledNote" = "先預覽磁碟變更，再確認儲存。";
 "toggleQueue" = "顯示或隱藏佇列";
 "customSources" = "自訂來源";
