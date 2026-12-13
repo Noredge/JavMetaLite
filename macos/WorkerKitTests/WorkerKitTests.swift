@@ -188,6 +188,20 @@ struct WorkerKitTests {
     @Test func testMissingBundledEngineIsExplicitError() {
         #expect(throws: (any Error).self) { try WorkerClient.bundledExecutable(bundle: Bundle.main) }
     }
+    @Test func previewSummaryUsesEachPlanEntryOnceAndDistinguishesPreservedFiles() {
+        let changes = ["CreateFile", "UpdateFile", "KeepFile", "OverwriteFile", "ReplaceImage", "RemoveFile"]
+            .map { JSONValue.object(["operation": .string($0)]) }
+        let single = SavePreview(.object(["changes": .array(changes)]))
+        #expect(single.summary.entries == 6 && single.summary.updates == 3 && single.summary.removals == 1)
+        #expect(!single.containsVideoTransfer)
+        #expect(single.jobs.first?.nfoTitle == nil && single.jobs.first?.verifiedCopyBytes == nil)
+        let transfer = SavePreviewJob(.object(["nfoTitle": .string("DEMO-401 · 北岸"), "verifiedCopyBytes": .number(9_901_234_567)]))
+        #expect(transfer.nfoTitle == "DEMO-401 · 北岸" && transfer.verifiedCopyBytes == 9_901_234_567)
+        // Worker includes a redundant top-level changes array for single-item batches.
+        let batch = SavePreview(.object(["changes": .array(changes), "jobs": .array([
+            .object(["jobId": .string("job-a"), "changes": .array(changes)])])]))
+        #expect(batch.summary.entries == 6 && batch.summary.updates == 3 && batch.summary.removals == 1)
+    }
     @Test func testAggregatePreviewRetainsEveryRevisionAndVideoTransfer() {
         let preview = SavePreview(.object([
             "planId": .string("batch-plan"), "canExecute": .bool(false),
@@ -464,6 +478,18 @@ for line in sys.stdin:
         let unknown = cache.receive(method: "unknown", params: event("unknown"))
         let oversized = cache.receive(method: "operation.progress", params: event(String(repeating: "a", count: 129)))
         #expect(unknown == nil && oversized == nil)
+    }
+    @Test func onlyCoherentIntegerBytePairsSurviveProgressAdmission() {
+        var cache = OperationProgressCache()
+        let cases: [(Double, Double)] = [(1, 0), (-1, 5), (5, 2), (0.5, 1), (2, .infinity), (0, .nan), (0, 1e23), (3, 4)]
+        for (index, pair) in cases.enumerated() {
+            var params = event("video", index).objectValue
+            params["details"] = .object(["completedBytes": .number(pair.0), "totalBytes": .number(pair.1)])
+            _ = cache.receive(method: "operation.progress", params: .object(params))
+            let details = cache.progress(for: "video")?["details"]
+            #expect(details?["completedBytes"] == (index == cases.count - 1 ? .number(3) : .null))
+            #expect(details?["totalBytes"] == (index == cases.count - 1 ? .number(4) : .null))
+        }
     }
     @Test func countAndByteLimitsEvictOldProgressWhileActiveProgressSurvives() {
         var countLimited = OperationProgressCache(maximumCount: 3)

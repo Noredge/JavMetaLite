@@ -36,13 +36,20 @@ public struct InputDiscovery: Identifiable, Sendable {
 public struct InputDiscoveryReview: Sendable {
     public let discovery: InputDiscovery
     public private(set) var selectedIDs: Set<String>
+    public let availableIDs: Set<String>
+    public let recognizedIDs: Set<String>
     public private(set) var submitted = false
     public init(_ discovery: InputDiscovery) {
         self.discovery = discovery
-        selectedIDs = Set(discovery.items.filter(\.canImport).map(\.itemID))
+        // Membership never changes for this discovery. Checkbox updates and
+        // SwiftUI menu/selection labels can all use the same two sets.
+        let available = discovery.items.filter(\.canImport)
+        availableIDs = Set(available.map(\.itemID))
+        recognizedIDs = Set(available.lazy.filter {
+            !$0.movieID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }.map(\.itemID))
+        selectedIDs = availableIDs
     }
-    public var availableIDs: Set<String> { Set(discovery.items.filter(\.canImport).map(\.itemID)) }
-    public var recognizedIDs: Set<String> { Set(discovery.items.filter { $0.canImport && !$0.movieID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.map(\.itemID)) }
     public var canConfirm: Bool { !submitted && !selectedIDs.isEmpty }
     public mutating func selectAll() { guard !submitted else { return }; selectedIDs = availableIDs }
     public mutating func deselectAll() { guard !submitted else { return }; selectedIDs = [] }
@@ -123,10 +130,10 @@ public enum ArtworkReviewPolicy {
     /// Preview only the reviewed cover pair. Never mix in an unselected source
     /// or a sample when one member of that pair is missing.
     public static func primary(_ artwork: [JSONValue], kind: String) -> JSONValue? {
-        let selected = artwork.filter { $0["selected"].boolValue && $0["kind"].stringValue != "sample" }
-        if let exact = selected.first(where: { $0["kind"].stringValue == kind }) { return exact }
+        guard kind != "sample" else { return nil }
+        if let exact = artwork.first(where: { $0["selected"].boolValue && $0["kind"].stringValue == kind }) { return exact }
         // Remote full covers may also supply the generated right-half poster.
-        if kind == "poster" { return selected.first { $0["kind"].stringValue == "fanart" && $0["source"].stringValue != "local" } }
+        if kind == "poster" { return artwork.first { $0["selected"].boolValue && $0["kind"].stringValue == "fanart" && $0["source"].stringValue != "local" } }
         return nil
     }
     public static func source(_ artwork: JSONValue) -> String {
@@ -153,11 +160,17 @@ public struct SavePreviewJob: Identifiable, Sendable {
     public let jobID: String
     public let reviewRevision: Int
     public let changes: [JSONValue]
+    public let nfoTitle: String?
+    public let verifiedCopyBytes: Int64?
     public let warnings: [String]
     public let blockingConflicts: [String]
     public init(_ json: JSONValue) {
         jobID = json["jobId"].stringValue; reviewRevision = json["reviewRevision"].intValue
         changes = json["changes"].arrayValue
+        if case .string(let title) = json["nfoTitle"] { nfoTitle = title } else { nfoTitle = nil }
+        if case .number(let count) = json["verifiedCopyBytes"], count > 0 {
+            verifiedCopyBytes = Int64(exactly: count)
+        } else { verifiedCopyBytes = nil }
         warnings = json["warnings"].arrayValue.map(\.stringValue)
         blockingConflicts = json["blockingConflicts"].arrayValue.map { $0.stringValue.isEmpty ? $0["message"].stringValue : $0.stringValue }
     }
@@ -176,7 +189,30 @@ public struct SavePreview: Identifiable, Sendable {
     public let sourceJobIDs: [String]
     public var jobIDs: [String] { sourceJobIDs.isEmpty ? jobs.map(\.jobID) : sourceJobIDs }
     public var combinesParts: Bool { sourceJobIDs.count > jobs.count }
-    public var containsVideoTransfer: Bool { jobs.contains { $0.changes.contains { ["MoveVideo", "RenameVideo", "MoveAndRenameVideo", "CopyAndVerifyVideo", "CopyVideo"].contains($0["operation"].stringValue) } } }
+    public struct Summary: Sendable {
+        public private(set) var entries = 0
+        public private(set) var updates = 0
+        public private(set) var removals = 0
+        public private(set) var transfersVideo = false
+        public static func isUpdate(_ operation: String) -> Bool {
+            ["UpdateFile", "OverwriteFile", "ReplaceImage"].contains(operation)
+        }
+        fileprivate init(jobs: [SavePreviewJob]) {
+            for job in jobs {
+                for change in job.changes {
+                    let operation = change["operation"].stringValue
+                    entries += 1
+                    if Self.isUpdate(operation) { updates += 1 }
+                    if operation == "RemoveFile" { removals += 1 }
+                    if ["MoveVideo", "RenameVideo", "MoveAndRenameVideo", "CopyAndVerifyVideo", "CopyVideo"].contains(operation) {
+                        transfersVideo = true
+                    }
+                }
+            }
+        }
+    }
+    public let summary: Summary
+    public var containsVideoTransfer: Bool { summary.transfersVideo }
     public init(_ json: JSONValue) {
         planID = json["planId"].stringValue; jobID = json["jobId"].stringValue
         reviewRevision = json["reviewRevision"].intValue; canExecute = json["canExecute"].boolValue
@@ -184,6 +220,7 @@ public struct SavePreview: Identifiable, Sendable {
         warnings = json["warnings"].arrayValue.map(\.stringValue)
         blockingConflicts = json["blockingConflicts"].arrayValue.map { $0.stringValue.isEmpty ? $0["message"].stringValue : $0.stringValue }
         jobs = json["jobs"].arrayValue.isEmpty ? [SavePreviewJob(json)] : json["jobs"].arrayValue.map(SavePreviewJob.init)
+        summary = Summary(jobs: jobs)
         sourceJobIDs = json["sourceJobIds"].arrayValue.map(\.stringValue)
     }
 }

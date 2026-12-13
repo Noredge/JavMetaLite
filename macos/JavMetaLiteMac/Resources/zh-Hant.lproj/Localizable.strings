@@ -19,7 +19,7 @@
 "removeFromQueue" = "從佇列移除…";
 "working" = "正在處理…";
 "cancel" = "取消";
-"localFirst" = "本機檔案 · 儲存計畫檢查";
+"localFirst" = "先讀取本機資料，點選查詢後才會連線。";
 "dirtyCount" = "%d 部未儲存";
 "output" = "輸出項目";
 "nfoOutput" = "產生 NFO";
@@ -545,3 +545,18 @@
 "compareCover" = "與目前封面比較";
 "selectedStillCount" = "已選 %d 張劇照";
 "resultSource" = "資料來源";
+"phase.verifyingsource" = "正在複核來源與目標影片…";
+"durationMinutes" = "%@ 分鐘";
+"localStillsCount" = "本機劇照 · %d";
+"addDetailsHint" = "用番號查詢資料，或手動編輯影片資料。";
+"visibleOnly" = "只勾選可見影片";
+"hiddenChecks" = "有 %d 部已勾選影片被隱藏";
+"filterResults" = "顯示 %d 部，共 %d 部";
+"scopeWarning" = "批次操作也會包含隱藏的已勾選影片。";
+"outputSummary" = "已選 %d 項輸出";
+"previewReplacements" = "更新或取代 %d 項";
+"previewChangeCount" = "共 %d 項";
+"previewRemovals" = "移除 %d 項";
+"plannedNfoTitle" = "NFO 標題";
+"verifiedBytes" = "複製並驗證 %@ · SHA-256";
+"selectOutput" = "請至少選擇一項輸出";

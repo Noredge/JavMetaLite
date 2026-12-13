@@ -90,6 +90,14 @@ Only after the complete result is independently established, quit every JavMetaL
 
 ## Optional measurements and live tests
 
+For repeatable queue measurements, run the following after building the Release test targets.
+
+```sh
+JAVMETALITE_MEASURE_QUEUE=1 xcrun swift test --package-path macos -c release --arch arm64 --skip-build --filter QueueMeasurements
+```
+
+The test measures 1,000 synthetic movie reviews on the main actor. It reports medians and p95 for changing search terms, reading an unchanged filtered queue, navigation, batch command availability and discovery checkboxes. Each case has one warmup and 31 samples. Compare checksums and use the same Mac, build configuration and locale. These timings exclude window rendering, network and disk operations.
+
 [Discovery](../../scripts/macos/measure-discovery.py), [Worker lifecycle](../../scripts/macos/measure-worker-lifecycle.py) and [Worker measurement](../../scripts/macos/measure-worker.py) scripts take a shipping Worker and new output paths; use their `--help`. They have no latency/RSS acceptance thresholds and do not establish long-term leak freedom. The lifecycle driver retries only a read-only preview that reports `JOB_BUSY` after cancellation, with a 10-second admission window and normal timeouts for already-started operations; it never retries a save. Its six boundary tests run in the full gate. Record the shipping Worker hashes, duration, cycles and OS-cache assumptions when reporting a measurement.
 
 [Provider](../../scripts/macos/live-provider-check.py) and [artwork/batch](../../scripts/macos/live-artwork-batch-check.py) checks require `--run-live`, a synthetic video and a fresh workspace/report. They access real sources; default CI does not. Do not upload private paths, original handoff documents or media. A partial result is not an all-source pass.

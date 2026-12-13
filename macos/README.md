@@ -23,7 +23,15 @@ Package integrity, Developer ID, notarization, system assessment and successful 
 
 Dropping a movie reads its ID, local NFO and images. Choose a **Query source** and click **Search Metadata** (Command-R) to fetch online results. A folder or multipart scan opens a local selection sheet. **Look Up ID** (Command-K) lets you enter a number, choose a source and click **Search Metadata** without a file. Use **Link Movie** to attach the reviewed result before saving.
 
-The **Result source** menu below the title switches between local and previously fetched metadata, preserving manual fields and selected images. The menu next to **Edit details** opens manual web import and custom source settings. The main review shows cast, maker, release date and runtime above the synopsis, followed by director, label, genres and rating. Click a field value or **Edit details** to edit in place and compare field candidates. **Done** applies the edits to the review. **Choose images** lets you compare covers and select stills. Apply the selection to the review, then use the bottom save action to preview the actual files. Save settings sit beside that action. The sidebar offers batch processing when there are multiple movies. Batch commands affect the checked rows.
+### Current source build
+
+The screenshots above show the published 1.1.0 release. In a build from this checkout, use the globe beside **Search Metadata** to pick a provider. The **Result source** menu by the movie ID switches between available metadata sources, preserving manual fields and selected images. Click a field or **Edit details** to edit and compare candidates. **Done** applies the edits to the review.
+
+Click a local still or the expand icon under the cover to inspect it. **Choose images** opens the cover and still selection sheet. Applying selections changes the review. To write them, choose the desired outputs in **Save Settings** using the right sidebar button or Command-Option-I, then review the disk changes.
+
+In **Batch edit**, the checked movies stay checked when filtered out. **Check visible only** replaces the checked set with the current matches. The batch footer displays the target counts. Opening one movie returns to single-movie commands and preserves the checks for your next batch.
+
+The preview lists updates and removals, the planned NFO title for generated NFO files and the size of verified video copies. During a move, progress refers to the current copy or verification stage. The final verification reads both the source and the copy, so its byte total may be twice the movie size. Wait for the final save result.
 
 Manual web import captures the page you select and closes after a successful import. Website verification takes place in the app’s WebKit session. To remove a local image from disk in 1.1.0, use Finder.
 

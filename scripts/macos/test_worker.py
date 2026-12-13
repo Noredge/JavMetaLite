@@ -294,6 +294,19 @@ class WorkerTests(unittest.TestCase):
             self.reason(worker.receive(None), 'MESSAGE_TOO_LARGE')
             self.assertEqual([], worker.request('workspace.getSnapshot')['result']['jobs'])
 
+    def test_preview_title_uses_the_plan_configuration_and_is_absent_for_preserved_nfo(self):
+        with Worker(self.temp.name) as worker:
+            video, job = worker.import_video()
+            job = worker.edit(job, {'title': 'The tide'})
+            plan = worker.preview(job, includeIdInTitle=True)
+            title = plan['jobs'][0]['nfoTitle']
+            self.assertEqual(job['metadata']['id'] + ' · The tide', title)
+            self.assertEqual('completed', self.execute(worker, plan)['result']['outcome'])
+            self.assertEqual(title, ET.parse(video.with_suffix('.nfo')).findtext('title'))
+            refreshed = worker.get_job(job['jobId'])
+            kept = worker.preview(refreshed, includeIdInTitle=True)
+            self.assertIsNone(kept['jobs'][0].get('nfoTitle'))
+
     def test_03_import_edit_preview_save_roundtrip_and_duplicate_execute(self):
         with Worker(self.temp.name) as worker:
             video, job = worker.import_video()
@@ -322,6 +335,7 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual('2026 年 春', xml.findtext('premiered'))
             self.assertEqual('約 90 分', xml.findtext('runtime'))
             self.assertEqual('审核后的片名\nSecond line', xml.findtext('title'))
+            self.assertEqual(xml.findtext('title'), preview['jobs'][0]['nfoTitle'])
             self.assertEqual(before, hashlib.sha256(video.read_bytes()).hexdigest())
             self.assertEqual('Completed', worker.request('jobs.get', {'jobId': job['jobId']})['result']['saveState'])
             journals = list((worker.data / 'recovery').glob('*.json'))
@@ -732,6 +746,10 @@ class WorkerTests(unittest.TestCase):
                 custom = Path(self.temp.name) / mode / '自定义 目标'
                 custom.mkdir()
                 preview = worker.preview(job, targetMode=mode, renameVideo=mode != 'VideoDirectory', customRootDirectory=str(custom))
+                self.assertEqual('Organized safely', preview['jobs'][0]['nfoTitle'])
+                if os.name != 'nt':
+                    expected_bytes = video.stat().st_size if mode != 'VideoDirectory' else 0
+                    self.assertEqual(expected_bytes, preview['jobs'][0]['verifiedCopyBytes'])
                 if mode != 'VideoDirectory':
                     expected = 'MoveAndRenameVideo' if os.name == 'nt' else 'CopyAndVerifyVideo'
                     self.assertTrue(any(change['operation'] == expected for change in preview['changes']), preview)

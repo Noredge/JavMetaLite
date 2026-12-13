@@ -301,6 +301,136 @@ import WorkerKit
             await store.worker.shutdown()
         } catch { await store.worker.shutdown(); throw error }
     }
+    @Test func queueFiltersTrackRevisionsDraftsAndHiddenChecksIndependently() {
+        _ = NSApplication.shared
+        let store = WorkspaceStore(defaults: preferences.defaults)
+        func movie(_ id: String, _ title: String, busy: Bool = false, lookup: Bool = false) -> MovieJobSnapshot {
+            MovieJobSnapshot(.object([
+                "jobId": .string(id), "metadata": .object(["id": .string(id), "title": .string(title)]),
+                "videoPaths": .array([.string("/tmp/invisible-folder/Archive-\(id).mkv")]),
+                "busy": .bool(busy), "lookupOnly": .bool(lookup), "saveState": .string("Completed"),
+                "artwork": .array([.object(["artworkId": .string("landscape"), "source": .string("local"),
+                                            "selected": .bool(true), "kind": .string("fanart")])])
+            ]))
+        }
+        let first = movie("A", "潮汐"), second = movie("B", "北岸"), third = movie("C", "夜行")
+        store.ready = true
+        store.capabilities = .object(["batchSave": .bool(true)])
+        store.jobs = [first, second, third]
+        store.selectNavigation(["B"])
+        store.setAllChecks(true)
+        store.searchText = " 潮汐 "
+        #expect(store.visibleJobs == [first] && store.hiddenCheckedCount == 2)
+        store.checkVisibleOnly() // Outside batch mode the menu is unavailable.
+        #expect(store.checkedJobIDs == ["A", "B", "C"])
+        store.showBatchOverview()
+        #expect(store.canPreviewActionTargets && store.canSearchActionTargets)
+        store.checkVisibleOnly()
+        #expect(store.checkedJobs == [first] && store.hiddenCheckedCount == 0 && store.selectedID == "B")
+        store.searchText = "invisible-folder"
+        #expect(store.visibleJobs.isEmpty && store.hiddenCheckedCount == 1)
+        store.searchText = "archive-b"
+        #expect(store.visibleJobs == [second] && store.hiddenCheckedCount == 1)
+        store.setAllChecks(true)
+        store.searchText = "潮汐"
+        #expect(store.unsavedCount == 0 && store.categoryJobs(.pending).isEmpty)
+        store.edit("title", value: "潮汐の記憶", job: second)
+        #expect(store.visibleJobs == [first, second] && store.categoryJobs(.pending) == [second])
+        #expect(store.unsavedCount == 1 && store.hiddenCheckedCount == 1)
+        store.edit("title", value: "北岸", job: second)
+        #expect(store.unsavedCount == 0 && store.visibleJobs == [first] && store.categoryJobs(.pending).isEmpty)
+        store.edit("id", value: "  ", job: first)
+        #expect(!store.canSearchActionTargets)
+        store.edit("id", value: "NEW-999", job: first)
+        store.searchText = "new-999"
+        #expect(store.visibleJobs == [first] && store.canSearchActionTargets)
+        store.searchText = ""
+        store.queueCategory = .issues
+        #expect(store.visibleJobs.isEmpty)
+        store.artworkLowResolution.insert("B/landscape")
+        #expect(store.visibleJobs == [second] && store.hiddenCheckedCount == 2)
+        store.artworkLowResolution.removeAll()
+        #expect(store.visibleJobs.isEmpty && store.hiddenCheckedCount == 3)
+        store.queueCategory = .all
+        store.jobs = [third, movie("B", "New title", busy: true), first]
+        #expect(store.selectedJob?.metadata["title"].stringValue == "New title")
+        #expect(!store.canSearchActionTargets && !store.canPreviewActionTargets)
+        store.jobs[1] = movie("B", "New title", lookup: true)
+        #expect(store.canSearchActionTargets && !store.canPreviewActionTargets)
+        store.jobs = [third, first]
+        #expect(store.checkedJobs == [third, first] && store.selectedJob == nil && store.canPreviewActionTargets)
+        store.setAllChecks(false)
+        #expect(!store.canSearchActionTargets && !store.canPreviewActionTargets)
+    }
+
+    @Test func arrowNavigationFollowsVisibleRowsAndZeroOutputsBlockPreviews() {
+        _ = NSApplication.shared
+        let store = WorkspaceStore(defaults: preferences.defaults)
+        store.jobs = ["A", "B", "C", "D"].map { id in
+            MovieJobSnapshot(.object(["jobId": .string(id), "metadata": .object([
+                "id": .string(id), "title": .string(id == "B" ? "Hidden" : "Visible")
+            ])]))
+        }
+        store.ready = true
+        store.capabilities = .object(["batchSave": .bool(true), "confirmParts": .bool(true)])
+        store.checkedJobIDs = ["A", "B"]
+        store.selectNavigation(["B"])
+        store.searchText = "Visible"
+        store.moveQueueSelection(by: 1)
+        store.moveQueueSelection(by: 1)
+        #expect(store.queueNavigationSelection == ["C"])
+        #expect(store.flushPendingQueueUpdates(commit: { true }) && store.selectedID == "C")
+        store.moveQueueSelection(by: -1)
+        store.moveQueueSelection(by: -1)
+        #expect(store.flushPendingQueueUpdates(commit: { true }) && store.selectedID == "A")
+        store.searchText = "No matches"
+        store.moveQueueSelection(by: 1)
+        #expect(store.selectedID == "A" && store.checkedJobIDs == ["A", "B"])
+        store.searchText = ""
+        store.writeNfo = false
+        store.writePoster = false
+        store.writeFanart = false
+        #expect(store.selectedOutputCount == 0 && !store.canPreviewActionTargets && store.canSearchActionTargets)
+        store.showBatchOverview()
+        #expect(!store.canPreviewActionTargets && !store.canReviewParts && store.canSearchActionTargets)
+        store.moveQueueSelection(by: 1)
+        #expect(store.queueNavigationSelection == ["A"] && store.checkedJobIDs == ["A", "B"])
+        store.writeSamples = true
+        #expect(store.selectedOutputCount == 1 && store.canPreviewActionTargets && store.canReviewParts)
+    }
+
+    @Test func transferProgressUsesOnlyTheActivePhaseAndDoesNotRefreshTheWholeWindow() {
+        let store = WorkspaceStore(defaults: preferences.defaults)
+        func progress(_ id: String, _ sequence: Int, _ phase: String, _ done: Double, _ total: Double) {
+            store.receive(.object(["method": .string("operation.progress"), "params": .object([
+                "operationId": .string(id), "sequence": .number(Double(sequence)), "phase": .string(phase),
+                "details": .object(["completedBytes": .number(done), "totalBytes": .number(total),
+                                     "currentIndex": .number(2), "totalJobs": .number(3)])
+            ])]))
+        }
+        store.operationID = "save"
+        progress("save", 2, "CopyingMovie", 4_000_000_000, 8_000_000_000)
+        #expect(store.transferMeter.reading?.fraction == 0.5)
+        var changes = 0
+        let updates = store.objectWillChange.sink { changes += 1 }
+        defer { updates.cancel() }
+        progress("other", 1, "CopyingMovie", 3, 4)
+        progress("save", 1, "CopyingMovie", 1, 2)
+        progress("save", 3, "CopyingMovie", 6_000_000_000, 8_000_000_000)
+        #expect(changes == 0 && store.transferMeter.reading?.fraction == 0.75)
+        progress("save", 4, "VerifyingMovie", 0, 800)
+        #expect(store.phase == "verifyingmovie" && store.transferMeter.reading?.fraction == 0)
+        progress("save", 5, "VerifyingSource", 2, 0)
+        #expect(store.transferMeter.reading == nil)
+        progress("save", 6, "VerifyingSource", 400, 800)
+        #expect(store.transferMeter.reading?.fraction == 0.5)
+        progress("save", 7, "Committing", 800, 800)
+        #expect(store.transferMeter.reading == nil)
+        progress("save", 8, "CopyingMovie", 1, 2)
+        store.operationID = nil
+        #expect(store.transferMeter.reading == nil && store.currentJobIndex == 0 && store.totalOperationJobs == 0)
+    }
+
     @Test func completedNotificationsReleasePayloadsAndProgressIsBounded() {
         let store = WorkspaceStore(defaults: preferences.defaults)
         for i in 0..<200 {
@@ -1383,5 +1513,67 @@ extension WorkspaceInteractionTests {
             try await Task.sleep(for: .milliseconds(5))
         }
         throw RPCFailure(code: -1, message: "Synthetic recovery operation did not settle.")
+    }
+}
+
+// Opt in for release-build comparisons. No wall-clock threshold on shared CI hosts.
+@Suite @MainActor struct QueueMeasurements {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["JAVMETALITE_MEASURE_QUEUE"] == "1"))
+    func thousandMovies() {
+        _ = NSApplication.shared
+        let preferences = TestPreferenceDomain()
+        let store = WorkspaceStore(defaults: preferences.defaults)
+        store.ready = true
+        store.capabilities = .object(["batchSave": .bool(true)])
+        let items = (0..<1000).map { n -> JSONValue in
+            let id = String(format: "FILM-%04d", n)
+            return .object(["jobId": .string(id), "itemId": .string(id), "canImport": .bool(true),
+                "movieId": .string(id), "metadata": .object(["id": .string(id), "title": .string("港湾の記録 · Dawn \(n)")]),
+                "videoPaths": .array([.string("/tmp/fixture/\(id)-cut.mkv")]),
+                "saveState": .string(n.isMultiple(of: 3) ? "Completed" : "Pending"),
+                "hasFailedSources": .bool(n.isMultiple(of: 7))])
+        }
+        store.jobs = items.map(MovieJobSnapshot.init)
+        store.selectNavigation(["FILM-0999"])
+        var checksum = 0
+        func measure(_ name: String, iterations: Int = 31, _ operation: (Int) -> Int) {
+            let clock = ContinuousClock()
+            var samples = [Double]()
+            for i in 0...iterations {
+                let start = clock.now
+                checksum += operation(i)
+                let elapsed = (clock.now - start).components
+                if i > 0 { samples.append(Double(elapsed.seconds) * 1000 + Double(elapsed.attoseconds) / 1e15) }
+            }
+            samples.sort()
+            print("QUEUE \(name) ms median=\(samples[samples.count / 2]) p95=\(samples[Int(Double(samples.count) * 0.95)])")
+        }
+        measure("search") { i in
+            store.searchText = ["09", "CUT", "Dawn 85", "未知", "film-001"][i % 5]
+            return store.visibleJobs.count
+        }
+        store.searchText = "CUT"
+        measure("filteredRefresh") { _ in
+            var count = store.visibleJobs.count + store.unsavedCount
+            for category in QueueCategory.allCases { count += store.categoryJobs(category).count }
+            return count + store.visibleJobs.count
+        }
+        store.searchText = ""
+        measure("navigation") { i in
+            store.selectNavigation([i.isMultiple(of: 2) ? "FILM-0998" : "FILM-0999"])
+            return (store.selectedJob?.jobID.count ?? 0) + store.actionTargetCount + (store.canSearchActionTargets ? 1 : 0)
+        }
+        store.showBatchOverview()
+        store.setAllChecks(true)
+        measure("batchActions") { _ in
+            store.actionTargetCount + (store.canSearchActionTargets ? 1 : 0) + (store.canPreviewActionTargets ? 1 : 0)
+        }
+        var review = InputDiscoveryReview(InputDiscovery(.object(["items": .array(items)])))
+        measure("importSelection") { i in
+            review.setSelected("FILM-0999", i.isMultiple(of: 2))
+            return review.availableIDs.count + review.recognizedIDs.count + review.selectedIDs.count
+        }
+        #expect(checksum > 0 && store.actionTargetCount == 1000)
+        print("QUEUE checksum=\(checksum)")
     }
 }

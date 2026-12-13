@@ -19,7 +19,7 @@
 "removeFromQueue" = "Remove from Queue…";
 "working" = "Working…";
 "cancel" = "Cancel";
-"localFirst" = "Local files · Checked save plans";
+"localFirst" = "Local files open first. Online searches start when you choose to search.";
 "dirtyCount" = "%d unsaved";
 "output" = "Output";
 "nfoOutput" = "Create NFO";
@@ -545,3 +545,18 @@
 "compareCover" = "Compare with current cover";
 "selectedStillCount" = "%d stills selected";
 "resultSource" = "Result source";
+"phase.verifyingsource" = "Rechecking source and copy…";
+"durationMinutes" = "%@ min";
+"localStillsCount" = "Local stills · %d";
+"addDetailsHint" = "Search by movie ID or edit the details yourself.";
+"visibleOnly" = "Check visible only";
+"hiddenChecks" = "%d checked movies hidden by filters";
+"filterResults" = "Showing %d of %d";
+"scopeWarning" = "Hidden checks are included in batch actions.";
+"outputSummary" = "%d outputs selected";
+"previewReplacements" = "%d updated or replaced";
+"previewChangeCount" = "%d entries";
+"previewRemovals" = "%d removals";
+"plannedNfoTitle" = "NFO title";
+"verifiedBytes" = "Copy and verify %@ · SHA-256";
+"selectOutput" = "Choose at least one output";

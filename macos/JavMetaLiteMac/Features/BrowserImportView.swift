@@ -66,7 +66,7 @@ import NativeBridgeKit
     }
     private func openSourceTarget() {
         guard let store, let target = targets.first(where: { $0["source"].stringValue == source }),
-              let job = store.jobs.first(where: { $0.jobID == jobID }), target["requiresResolution"].boolValue else { navigate(); return }
+              let job = store.jobWithID(jobID), target["requiresResolution"].boolValue else { navigate(); return }
         let revision = job.reviewRevision, selectedSource = source
         if let resolved = resolvedTargets[source], resolved.revision == revision {
             address = resolved.url; navigate(); return
@@ -91,7 +91,7 @@ import NativeBridgeKit
                     let state = try await store.worker.request("operations.get", params: .object(["operationId": .string(operation)]))
                     guard !Task.isCancelled, !closed, generation == capture.generation, source == selectedSource else { return }
                     if state["status"].stringValue == "completed" {
-                        guard store.jobs.first(where: { $0.jobID == jobID })?.reviewRevision == revision,
+                        guard store.jobWithID(jobID)?.reviewRevision == revision,
                               let url = BrowserNavigationPolicy.externalURL(state["result"]["url"].stringValue) else { throw BrowserCaptureError.staleNavigation }
                         resolutionOperationID = nil; resolutionTask = nil
                         resolvedTargets[selectedSource] = (revision, url.absoluteString)
@@ -258,10 +258,10 @@ import NativeBridgeKit
             defer { self.capturing = false; self.importOperationID = nil }
             do {
             try await store.flush(self.jobID)
-            guard store.selectedID == self.jobID, let job = store.jobs.first(where: { $0.jobID == self.jobID }) else { throw BrowserCaptureError.staleNavigation }
+            guard store.selectedID == self.jobID, let job = store.jobWithID(self.jobID) else { throw BrowserCaptureError.staleNavigation }
             let revision = job.reviewRevision, source = self.source, generation = self.capture.generation
             let page = try await self.capture.capture(from: self.webView, maximumUTF8Bytes: self.maximumHtmlBytes)
-            guard store.selectedID == self.jobID, store.jobs.first(where: { $0.jobID == self.jobID })?.reviewRevision == revision,
+            guard store.selectedID == self.jobID, store.jobWithID(self.jobID)?.reviewRevision == revision,
                   generation == self.capture.generation, source == self.source else { throw BrowserCaptureError.staleNavigation }
             let response = try await store.worker.request("browser.importPage", params: .object([
                 "jobId": .string(self.jobID), "expectedReviewRevision": .number(Double(revision)), "source": .string(source), "url": .string(page.url), "html": .string(page.html)

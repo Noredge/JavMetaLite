@@ -19,7 +19,7 @@
 "removeFromQueue" = "キューから取り除く…";
 "working" = "処理中…";
 "cancel" = "キャンセル";
-"localFirst" = "ローカルファイル · 保存プランの検証";
+"localFirst" = "まずローカルデータを読み込みます。オンライン検索は手動で開始できます。";
 "dirtyCount" = "未保存 %d 作品";
 "output" = "出力";
 "nfoOutput" = "NFO を作成";
@@ -545,3 +545,18 @@
 "compareCover" = "現在のカバーと比較";
 "selectedStillCount" = "スチル %d 枚を選択中";
 "resultSource" = "表示中の取得元";
+"phase.verifyingsource" = "元の動画とコピーを再検証中…";
+"durationMinutes" = "%@ 分";
+"localStillsCount" = "ローカルのスチル · %d";
+"addDetailsHint" = "品番で検索するか、作品情報を手動で編集できます。";
+"visibleOnly" = "表示中の作品のみ選択";
+"hiddenChecks" = "選択済みの %d 件が非表示です";
+"filterResults" = "%d 件を表示（全 %d 件）";
+"scopeWarning" = "非表示の選択済み作品も一括操作の対象です。";
+"outputSummary" = "出力項目 · %d 件";
+"previewReplacements" = "更新・置き換え %d 件";
+"previewChangeCount" = "全 %d 件";
+"previewRemovals" = "削除 %d 件";
+"plannedNfoTitle" = "NFO タイトル";
+"verifiedBytes" = "%@ をコピーして検証 · SHA-256";
+"selectOutput" = "出力項目を選択してください";

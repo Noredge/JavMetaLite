@@ -83,12 +83,12 @@ struct DiscoveryReviewView: View {
         HStack(alignment: .top, spacing: 12) {
             Toggle(isOn: Binding(get: { review.selectedIDs.contains(item.itemID) }, set: { store.selectDiscovered(item.itemID, selected: $0) })) { EmptyView() }
                 .toggleStyle(.checkbox).labelsHidden()
-                .accessibilityLabel(tr("discoveryInclude") + ": " + URL(fileURLWithPath: item.primaryPath).lastPathComponent)
+                .accessibilityLabel(tr("discoveryInclude") + ": " + URL(fileURLWithPath: item.primaryPath, isDirectory: false).lastPathComponent)
                 .accessibilityIdentifier("discoveryItem-" + item.itemID)
                 .disabled(!item.canImport || store.working || store.statusUnconfirmed || review.submitted)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(URL(fileURLWithPath: item.primaryPath).lastPathComponent).font(.headline)
+                    Text(URL(fileURLWithPath: item.primaryPath, isDirectory: false).lastPathComponent).font(.headline)
                     Spacer(minLength: 8)
                     if item.videoPaths.count > 1 { Text(String(format: tr("discoveryParts"), item.videoPaths.count)).font(.caption).foregroundStyle(.secondary) }
                 }

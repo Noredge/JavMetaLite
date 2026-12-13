@@ -455,7 +455,12 @@ internal sealed partial class Workspace : IAsyncDisposable
     private void EnsureIdle(Entry e) { EnsureNoTrash(); if (e.Busy) throw new RpcError(-32010, "JOB_BUSY", "Wait for this job's current operation to finish."); }
     private void RequireRevision(Entry e, JsonElement p)
     { if (!p.TryGetProperty("expectedReviewRevision", out var rev) || !rev.TryGetInt64(out var value) || value != e.Job.ReviewRevision) throw new RpcError(-32010, "REVISION_CONFLICT", "The review changed. Refresh before editing.", Snapshot(e)); }
-    private void InvalidatePlans(string jobId) { foreach (var plan in _plans.Values.Where(x => x.Entries.Any(e => e.Id == jobId) && x.OperationId is null)) plan.Stale = true; }
+    private void InvalidatePlans(string jobId)
+    {
+        foreach (var plan in _plans.Values)
+            if (!plan.Stale && plan.OperationId is null && plan.Entries.Any(e => e.Id == jobId))
+                plan.Stale = true;
+    }
     private static string Text(JsonElement p, string key) => p.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : throw new RpcError(-32602, "INVALID_PARAMS", "Missing string: " + key);
     private static bool Bool(JsonElement p, string key, bool fallback) => p.TryGetProperty(key, out var value) ? value.GetBoolean() : fallback;
     private static bool SameInput(string a, string b) => string.Equals(CanonicalInput(a), CanonicalInput(b), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);

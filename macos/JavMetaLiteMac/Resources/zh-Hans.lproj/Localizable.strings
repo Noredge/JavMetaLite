@@ -19,7 +19,7 @@
 "removeFromQueue" = "从队列移除…";
 "working" = "正在处理…";
 "cancel" = "取消";
-"localFirst" = "本地文件 · 保存计划校验";
+"localFirst" = "先读取本地资料，点击查询后才会联网。";
 "dirtyCount" = "%d 部未保存";
 "output" = "输出项目";
 "nfoOutput" = "生成 NFO";
@@ -545,3 +545,18 @@
 "compareCover" = "与当前封面对比";
 "selectedStillCount" = "已选 %d 张剧照";
 "resultSource" = "资料来源";
+"phase.verifyingsource" = "正在复核来源与目标影片…";
+"durationMinutes" = "%@ 分钟";
+"localStillsCount" = "本地剧照 · %d";
+"addDetailsHint" = "用番号查询资料，或点击「编辑资料」手动填写。";
+"visibleOnly" = "只勾选可见影片";
+"hiddenChecks" = "有 %d 部已勾选影片被隐藏";
+"filterResults" = "显示 %d 部，共 %d 部";
+"scopeWarning" = "批量操作也会包含隐藏的已勾选影片。";
+"outputSummary" = "已选 %d 项输出";
+"previewReplacements" = "更新或替换 %d 项";
+"previewChangeCount" = "共 %d 项";
+"previewRemovals" = "移除 %d 项";
+"plannedNfoTitle" = "NFO 标题";
+"verifiedBytes" = "复制并校验 %@ · SHA-256";
+"selectOutput" = "请至少选择一项输出";
