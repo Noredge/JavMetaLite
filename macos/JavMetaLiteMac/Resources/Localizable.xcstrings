@@ -15681,6 +15681,34 @@
         }
       }
     },
+    "emptyNfoTitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(No title will be written)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（不写入标题）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（不寫入標題）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（タイトルは書き込まれません）"
+          }
+        }
+      }
+    },
     "verifiedBytes": {
       "localizations": {
         "en": {

@@ -221,9 +221,17 @@ struct WorkerKitTests {
         #expect(plan.jobs.map { $0.summary.hasConflict } == [false, true, true])
         #expect(plan.jobs.map { $0.summary.removals } == [0, 1, 0])
         #expect(plan.summary.entries == 4 && plan.summary.edits == 2 && plan.summary.removals == 1)
-        #expect(plan.summary.hasConflict && !plan.containsVideoTransfer)
+        #expect(plan.summary.updates == 0 && plan.summary.hasConflict && !plan.containsVideoTransfer)
         #expect(SavePreview.Summary.isPreservedMove(moved))
         #expect(!SavePreview.Summary.isPreservedMove(missing))
+    }
+    @Test func preservedMoveCountsAsReplacementOnlyWhenTheTargetWillBeOverwritten() {
+        let move = JSONValue.object(["operation": .string("KeepFile"), "source": .string("/a/poster.jpg"),
+                                     "target": .string("/b/poster.jpg"), "requiresOverwrite": .bool(true)])
+        let group = SavePreviewJob(.object(["changes": .array([move]), "warnings": .array([move["target"]])]))
+        #expect(group.summary.edits == 1 && group.summary.updates == 1 && !group.summary.hasConflict)
+        #expect(group.additionalWarnings.isEmpty)
+        #expect(SavePreview.Summary.isPreservedMove(move))
     }
     @Test func testAggregatePreviewRetainsEveryRevisionAndVideoTransfer() {
         let preview = SavePreview(.object([

@@ -309,6 +309,11 @@ class WorkerTests(unittest.TestCase):
             refreshed = worker.get_job(job['jobId'])
             kept = worker.preview(refreshed, includeIdInTitle=True)
             self.assertIsNone(kept['jobs'][0].get('nfoTitle'))
+            cleared = worker.edit(worker.get_job(job['jobId']), {'title': ''})
+            preview = worker.preview(cleared, includeIdInTitle=False)
+            self.assertEqual('', preview['jobs'][0]['nfoTitle'])
+            self.assertEqual('completed', self.execute(worker, preview)['result']['outcome'])
+            self.assertFalse(ET.parse(video.with_suffix('.nfo')).findtext('title'))
 
     def test_03_import_edit_preview_save_roundtrip_and_duplicate_execute(self):
         with Worker(self.temp.name) as worker:
@@ -775,6 +780,21 @@ class WorkerTests(unittest.TestCase):
                 self.assertEqual('KEEP UNKNOWN XML', xml.findtext('customNode/nested'))
                 self.assertEqual('Organized safely', xml.findtext('title'))
                 self.assertFalse(current['hasUnsavedChanges'])
+
+    def test_preserved_poster_move_reports_replacement_even_when_overwrite_is_allowed(self):
+        with Worker(self.temp.name) as worker:
+            video = self.make_media('input/DEMO-302.mp4', 'DEMO-302', artwork=True)
+            target = video.parent / 'DEMO-302' / 'DEMO-302-poster.png'
+            target.parent.mkdir()
+            target.write_bytes(b'original destination')
+            job = worker.get_job(worker.import_paths([video])['importedJobIds'][0])
+            preview = worker.preview(job, targetMode='SourceNumberFolder')
+            self.assertTrue(preview['canExecute'], preview)
+            replacements = [c for c in preview['changes'] if c.get('requiresOverwrite')]
+            self.assertEqual([str(target.resolve())], [c['target'] for c in replacements], preview['changes'])
+            self.assertEqual('KeepFile', replacements[0]['operation'])
+            self.assertFalse(replacements[0]['conflict'])
+            self.assertEqual(b'original destination', target.read_bytes())
 
     def test_14_organization_never_overwrites_video_and_missing_root_is_not_recreated(self):
         with Worker(self.temp.name) as worker:

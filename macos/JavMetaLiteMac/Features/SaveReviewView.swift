@@ -99,8 +99,11 @@ struct SaveReviewView: View {
             if let title = group.nfoTitle {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(tr("plannedNfoTitle")).foregroundStyle(.secondary).fixedSize()
-                    Text(title.isEmpty ? tr("untitledMovie") : title).textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if title.isEmpty {
+                        Text(tr("emptyNfoTitle")).foregroundStyle(.secondary)
+                    } else {
+                        Text(title).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }
                 }.font(.callout)
             }
             if let bytes = group.verifiedCopyBytes {
@@ -140,7 +143,7 @@ struct SaveReviewView: View {
     private func changeRow(_ change: JSONValue) -> some View {
         let operation = change["operation"].stringValue
         let color: Color = if change["conflict"].boolValue || operation == "RemoveFile" { .red }
-            else if SavePreview.Summary.isUpdate(operation) { FilmDesk.amber }
+            else if SavePreview.Summary.isUpdate(change) { FilmDesk.amber }
             else if operation == "KeepFile" && !SavePreview.Summary.isPreservedMove(change) { .secondary }
             else { FilmDesk.accent }
         return HStack(alignment: .top, spacing: 14) {
@@ -187,7 +190,9 @@ struct SaveReviewView: View {
         return change["reason"].stringValue
     }
     func operationLabel(_ change: JSONValue) -> String {
-        if SavePreview.Summary.isPreservedMove(change) { return tr("operation.preservedMove") }
+        if SavePreview.Summary.isPreservedMove(change) {
+            return tr(change["requiresOverwrite"].boolValue ? "operation.overwritefile" : "operation.preservedMove")
+        }
         let operation = change["operation"].stringValue
         let key = "operation." + operation.lowercased()
         let translated = tr(key)

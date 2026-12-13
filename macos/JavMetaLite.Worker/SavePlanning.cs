@@ -330,7 +330,9 @@ internal sealed partial class Workspace
     {
         var jobs = preview.Items.Select(i => new { jobId = i.Entry.Id, reviewRevision = i.Revision, sourceJobIds = i.SourceEntries.Select(e => e.Id).ToArray(),
             nfoTitle = i.NfoTitle, verifiedCopyBytes = i.Plan.CrossVolumeVideoBytes,
-            changes = i.Plan.Changes.Select(c => new { operation = c.Kind.ToString(), source = c.SourcePath, target = c.DestinationPath, reason = c.Description, conflict = c.IsBlocking || c.RequiresOverwrite && !i.Plan.SaveOptions.OverwriteExisting }).ToArray(), warnings = i.Warnings, blockingConflicts = i.Blockers }).ToArray();
+            changes = i.Plan.Changes.Select(c => new { operation = c.Kind.ToString(), source = c.SourcePath, target = c.DestinationPath, reason = c.Description,
+                requiresOverwrite = c.RequiresOverwrite ? true : (bool?)null,
+                conflict = c.IsBlocking || c.RequiresOverwrite && !i.Plan.SaveOptions.OverwriteExisting }).ToArray(), warnings = i.Warnings, blockingConflicts = i.Blockers }).ToArray();
         return new { planId = preview.Id, jobId = jobs.Length == 1 ? jobs[0].jobId : null, reviewRevision = jobs.Length == 1 ? jobs[0].reviewRevision : 0,
             sourceJobIds = preview.Entries.Select(e => e.Id).ToArray(), confirmedParts = preview.ConfirmedParts, canExecute = preview.Items.All(i => i.Blockers.Count == 0), jobs,
             changes = jobs.Length == 1 ? jobs[0].changes : [], warnings = preview.Items.SelectMany(i => i.Warnings).ToArray(), blockingConflicts = preview.Items.SelectMany(i => i.Blockers).ToArray() };

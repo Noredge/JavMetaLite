@@ -270,6 +270,9 @@ struct GalleryPicker: View {
                         Toggle(tr("selectedSample"), isOn: Binding(get: { selectedSamples.contains(Self.sampleKey(shown)) }, set: {
                             if $0 { selectedSamples.insert(Self.sampleKey(shown)) } else { selectedSamples.remove(Self.sampleKey(shown)) }
                         })).toggleStyle(.checkbox)
+                    } else if items.count == 1 && shown["source"].stringValue != coverSource {
+                        // A fallback cover has no thumbnail to select when it's the only choice.
+                        Button(tr("useCoverSource")) { highlightItem(shown) }
                     } else {
                         Toggle(tr("compareCover"), isOn: $compare).toggleStyle(.checkbox)
                             .disabled(applied == nil || shown.artworkIdentity == applied?.artworkIdentity)

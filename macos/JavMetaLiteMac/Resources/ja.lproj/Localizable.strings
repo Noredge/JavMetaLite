@@ -560,6 +560,7 @@
 "previewChangeCount" = "変更は合計 %d 件";
 "previewRemovals" = "削除 %d 件";
 "plannedNfoTitle" = "NFO タイトル";
+"emptyNfoTitle" = "（タイトルは書き込まれません）";
 "verifiedBytes" = "%@ をコピーして検証 · SHA-256";
 "selectOutput" = "出力項目を選択してください";
 "previewKept" = "変更なし %d 件";

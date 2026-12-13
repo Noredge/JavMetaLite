@@ -560,6 +560,7 @@
 "previewChangeCount" = "共變更 %d 項";
 "previewRemovals" = "移除 %d 項";
 "plannedNfoTitle" = "NFO 標題";
+"emptyNfoTitle" = "（不寫入標題）";
 "verifiedBytes" = "複製並驗證 %@ · SHA-256";
 "selectOutput" = "請至少選擇一項輸出";
 "previewKept" = "保留原狀 %d 項";

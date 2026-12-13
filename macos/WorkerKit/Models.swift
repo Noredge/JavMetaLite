@@ -183,7 +183,7 @@ public struct SavePreviewJob: Identifiable, Sendable {
         } else {
             let targets = Set(changes.compactMap { change -> Data? in
                 let path = change["target"].stringValue
-                guard !path.isEmpty, SavePreview.Summary.isUpdate(change["operation"].stringValue) else { return nil }
+                guard !path.isEmpty, SavePreview.Summary.isUpdate(change) else { return nil }
                 return Data(path.utf8)
             })
             additionalWarnings = warnings.filter { !targets.contains(Data($0.utf8)) }
@@ -211,8 +211,9 @@ public struct SavePreview: Identifiable, Sendable {
         public private(set) var removals = 0
         public private(set) var transfersVideo = false
         public private(set) var hasConflict = false
-        public static func isUpdate(_ operation: String) -> Bool {
-            ["UpdateFile", "OverwriteFile", "ReplaceImage"].contains(operation)
+        public static func isUpdate(_ change: JSONValue) -> Bool {
+            // KeepFile preserves source contents, but a move can replace an existing destination.
+            change["requiresOverwrite"].boolValue || ["UpdateFile", "OverwriteFile", "ReplaceImage"].contains(change["operation"].stringValue)
         }
         public static func isPreservedMove(_ change: JSONValue) -> Bool {
             change["operation"].stringValue == "KeepFile" && !change["source"].stringValue.isEmpty && change["source"] != change["target"]
@@ -226,7 +227,7 @@ public struct SavePreview: Identifiable, Sendable {
             for change in changes {
                 let operation = change["operation"].stringValue
                 if !Self.isUnchanged(change) { edits += 1 }
-                if Self.isUpdate(operation) { updates += 1 }
+                if Self.isUpdate(change) { updates += 1 }
                 if operation == "RemoveFile" { removals += 1 }
                 if change["conflict"].boolValue { hasConflict = true }
                 if ["MoveVideo", "RenameVideo", "MoveAndRenameVideo", "CopyAndVerifyVideo", "CopyVideo"].contains(operation) {

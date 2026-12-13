@@ -560,6 +560,7 @@
 "previewChangeCount" = "共变更 %d 项";
 "previewRemovals" = "移除 %d 项";
 "plannedNfoTitle" = "NFO 标题";
+"emptyNfoTitle" = "（不写入标题）";
 "verifiedBytes" = "复制并校验 %@ · SHA-256";
 "selectOutput" = "请至少选择一项输出";
 "previewKept" = "原样保留 %d 项";

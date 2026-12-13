@@ -560,6 +560,7 @@
 "previewChangeCount" = "Total changes · %d";
 "previewRemovals" = "Removals · %d";
 "plannedNfoTitle" = "NFO title";
+"emptyNfoTitle" = "(No title will be written)";
 "verifiedBytes" = "Copy and verify %@ · SHA-256";
 "selectOutput" = "Choose at least one output";
 "previewKept" = "Unchanged · %d";
