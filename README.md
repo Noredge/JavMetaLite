@@ -37,8 +37,23 @@ The Windows app uses WebView2 for its embedded browser. The Mac app is ad-hoc si
 
 ## Build from source
 
-Clone the repository and install the .NET SDK pinned in [global.json](global.json).
+Install Git and the exact .NET SDK in [global.json](global.json), then clone this repository. Run these commands from its root:
 
-[Windows build](windows/README.md#build-and-run) · [macOS build](macos/README.md#build-and-test) · [Repository layout](docs/maintainer/REPOSITORY.md)
+**Windows (PowerShell)**
 
-[Documentation](docs/README.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+```powershell
+dotnet build .\windows\JavMetaLite.App\JavMetaLite.App.csproj -c Release
+.\scripts\New-ReleasePackage.ps1
+.\scripts\Test-PortablePackage.ps1
+```
+
+**macOS (Xcode or Command Line Tools with macOS 15+ SDK)**
+
+```sh
+./scripts/macos/package.sh --arch arm64 --configuration Release --sign-mode adhoc
+./scripts/macos/test.sh --arch arm64 --configuration Release
+```
+
+Builds restore NuGet packages on first use. Outputs: `release/` (Windows), `artifacts/macos/` (macOS). [Windows](windows/README.md) · [macOS](macos/README.md)
+
+[Repository layout](docs/maintainer/REPOSITORY.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

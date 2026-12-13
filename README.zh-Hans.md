@@ -37,8 +37,23 @@ Windows 内置浏览器需要 WebView2。Mac 版采用 ad-hoc 签名，未经公
 
 ## 从源码构建
 
-克隆仓库并安装 [global.json](global.json) 指定的 .NET SDK。
+安装 Git 和 [global.json](global.json) 指定的准确 .NET SDK，克隆仓库后在根目录执行：
 
-[构建 Windows 版](windows/README.md#build-and-run) · [构建 Mac 版](macos/README.md#build-and-test) · [仓库结构](docs/maintainer/REPOSITORY.md)
+**Windows（PowerShell）**
 
-[文档](docs/README.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+```powershell
+dotnet build .\windows\JavMetaLite.App\JavMetaLite.App.csproj -c Release
+.\scripts\New-ReleasePackage.ps1
+.\scripts\Test-PortablePackage.ps1
+```
+
+**macOS（需带 macOS 15+ SDK 的 Xcode 或 Command Line Tools）**
+
+```sh
+./scripts/macos/package.sh --arch arm64 --configuration Release --sign-mode adhoc
+./scripts/macos/test.sh --arch arm64 --configuration Release
+```
+
+首次构建会还原 NuGet 依赖。产物目录：Windows 为 `release/`，macOS 为 `artifacts/macos/`。 [Windows](windows/README.md) · [macOS](macos/README.md)
+
+[仓库结构](docs/maintainer/REPOSITORY.md) · [文档](docs/README.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
