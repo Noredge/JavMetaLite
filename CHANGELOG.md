@@ -1,5 +1,12 @@
 # Changelog
 
+## macOS (unreleased)
+
+- Review local artwork and metadata side by side, compare field sources and choose stills from the workbench.
+- Filter large queues while keeping checked movies in scope. **Check visible only** limits the next batch to the current matches.
+- Preview changes by movie. Expand a row to inspect paths, the planned NFO title and any verified video copy. Conflicts and removal counts stay visible when collapsed.
+- Track copy and verification progress separately. Open a movie in **Operation Results** to check source attempts or reveal saved files in Finder. Later edits leave the original result titles intact.
+
 ## Windows 1.4.0
 
 - Find movies by catalog number, title or filename with Ctrl+F. Keep checked movies across filters or choose **Check visible only**. Use F2 to edit and Ctrl+S to review checked movies.

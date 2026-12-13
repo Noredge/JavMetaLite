@@ -23,8 +23,10 @@ Windows uses WebView2 for its embedded browser. The macOS package is ad-hoc sign
 ![Queue, cover art and movie details in Windows 1.4.0](docs/images/windows-1.4.0-workspace.en.png)<br>
 <sub>Windows 1.4.0</sub>
 
-![macOS 1.1.0 movie review and save settings](docs/images/macos-1.1.0-workspace.en.png)<br>
-<sub>macOS 1.1.0</sub>
+![Movie queue, local artwork and save settings in the macOS workbench](docs/images/macos-source-workspace.en.png)<br>
+<sub>macOS · Source preview, unreleased</sub>
+
+In this build, save previews and results start with one collapsed row per movie. Open a row to check file changes or reveal a saved file in Finder.
 
 [More screenshots](docs/SCREENSHOTS.md) · Synthetic demo data.
 

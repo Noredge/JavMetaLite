@@ -6,10 +6,10 @@ A native editor for reviewing movie metadata and artwork, editing local NFO file
 
 Download the published [macOS 1.1.0](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0), extract the [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.1.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) and open `JavMetaLite.app`. Apple Silicon and macOS 15+ are required; no .NET installation is needed. The package is ad-hoc signed, without Developer ID or notarization; Gatekeeper acceptance is not established. Intel is unverified. This is the project’s GitHub distribution format; it does not mean Apple has verified the publisher or scanned the app.
 
-![macOS 1.1.0 workbench with local movie metadata and save settings](../docs/images/macos-1.1.0-workspace.en.png)<br>
-<sub>macOS 1.1.0</sub>
+![Movie queue, local artwork, metadata and save settings](../docs/images/macos-source-workspace.en.png)<br>
+<sub>Source preview · Unreleased</sub>
 
-[Artwork selection and other languages](../docs/SCREENSHOTS.md#macos-110)
+[Source screenshots](../docs/SCREENSHOTS.md#macos-source-build) · [Published 1.1.0 screenshots](../docs/SCREENSHOTS.md#macos-110)
 
 ## First launch
 
@@ -25,13 +25,17 @@ Dropping a movie reads its ID, local NFO and images. Choose a **Query source** a
 
 ### Current source build
 
-The screenshots above show the published 1.1.0 release. In a build from this checkout, use the globe beside **Search Metadata** to pick a provider. The **Result source** menu by the movie ID switches between available metadata sources, preserving manual fields and selected images. Click a field or **Edit details** to edit and compare candidates. **Done** applies the edits to the review.
+Use the globe beside **Search Metadata** to pick a provider. The **Result source** menu by the movie ID switches between available metadata sources, preserving manual fields and selected images. Click a field or **Edit details** to edit and compare candidates. **Done** applies the edits to the review.
 
 Click a local still or the expand icon under the cover to inspect it. **Choose images** opens the cover and still selection sheet. Applying selections changes the review. To write them, choose the desired outputs in **Save Settings** using the right sidebar button or Command-Option-I, then review the disk changes.
 
 In **Batch edit**, the checked movies stay checked when filtered out. **Check visible only** replaces the checked set with the current matches. The batch footer displays the target counts. Opening one movie returns to single-movie commands and preserves the checks for your next batch.
 
-The preview lists updates and removals, the planned NFO title for generated NFO files and the size of verified video copies. During a move, progress refers to the current copy or verification stage. The final verification reads both the source and the copy, so its byte total may be twice the movie size. Wait for the final save result.
+Choose **Review changes** to see one collapsed row per movie. Expand a row to check paths, the planned NFO title, unchanged files and the size of any verified video copy. Conflicts and removal counts remain visible when collapsed. **Confirm Save** applies the entire plan, including collapsed rows.
+
+During a move, progress refers to the current copy or verification stage. The final verification reads both the source and the copy, so its byte total may be twice the movie size. Wait for the final save result.
+
+In **Operation Results**, click a movie to see provider attempts, warnings or output files. Click a filename to reveal it in Finder. **View Results** reopens the most recent report with the rows collapsed.
 
 Manual web import captures the page you select and closes after a successful import. Website verification takes place in the app’s WebKit session. To remove a local image from disk in 1.1.0, use Finder.
 

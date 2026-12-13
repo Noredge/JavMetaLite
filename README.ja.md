@@ -23,8 +23,10 @@ Windows の内蔵ブラウザーには WebView2 が必要です。macOS 版は�
 ![Windows 1.4.0 のキュー、ポスター、ジャケット全体、作品情報](docs/images/windows-1.4.0-workspace.ja.png)<br>
 <sub>Windows 1.4.0</sub>
 
-![macOS 1.1.0 の作品情報と保存設定](docs/images/macos-1.1.0-workspace.ja.png)<br>
-<sub>macOS 1.1.0</sub>
+![macOS の作品一覧、ローカル画像と保存設定](docs/images/macos-source-workspace.ja.png)<br>
+<sub>macOS · 開発版（未リリース）</sub>
+
+開発版では、保存前の変更内容と操作結果を作品ごとに折りたたんで表示します。作品をクリックすると変更の詳細を確認でき、保存後は結果から Finder でファイルの場所を開けます。
 
 [その他のスクリーンショット](docs/SCREENSHOTS.md) · 画像とデータは合成デモです。
 

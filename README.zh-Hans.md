@@ -23,8 +23,10 @@ Windows 内置浏览器需要 WebView2。macOS 包使用 ad-hoc 签名，尚未�
 ![Windows 1.4.0 的影片队列、封面、完整封套和资料](docs/images/windows-1.4.0-workspace.zh-Hans.png)<br>
 <sub>Windows 1.4.0</sub>
 
-![macOS 1.1.0 影片资料与保存设置](docs/images/macos-1.1.0-workspace.zh-Hans.png)<br>
-<sub>macOS 1.1.0</sub>
+![macOS 工作台中的影片队列、本地图片和保存设置](docs/images/macos-source-workspace.zh-Hans.png)<br>
+<sub>macOS · 源码预览，尚未发布</sub>
+
+新版保存预览和操作结果按影片分组，默认收起。点开一部影片即可核对具体改动，保存后可从结果中直接在 Finder 里定位文件。
 
 [更多截图](docs/SCREENSHOTS.md) · 图片与资料均为合成演示。
 

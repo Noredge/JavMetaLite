@@ -23,8 +23,10 @@ Windows 內建瀏覽器需要 WebView2。macOS 套件採用 ad-hoc 簽署，尚�
 ![Windows 1.4.0 的影片佇列、封面、完整封套與資料](docs/images/windows-1.4.0-workspace.zh-Hant.png)<br>
 <sub>Windows 1.4.0</sub>
 
-![macOS 1.1.0 影片資料與儲存設定](docs/images/macos-1.1.0-workspace.zh-Hant.png)<br>
-<sub>macOS 1.1.0</sub>
+![macOS 工作區中的影片佇列、本機圖片與儲存設定](docs/images/macos-source-workspace.zh-Hant.png)<br>
+<sub>macOS · 原始碼預覽，尚未發行</sub>
+
+新版的儲存預覽與操作結果依影片分組，預設收合。展開單部影片即可核對變更，儲存後可從結果直接在 Finder 中找到檔案。
 
 [更多擷圖](docs/SCREENSHOTS.md) · 圖片與資料均為合成示範。
 
