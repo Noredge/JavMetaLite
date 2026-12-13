@@ -14,9 +14,9 @@ Review movie details and artwork side by side, then save Jellyfin-compatible NFO
 | Platform | Requirements | Download |
 | --- | --- | --- |
 | Windows **1.4.0** | Windows 10/11 x64 | [Portable ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.0/JavMetaLite-v1.4.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.0) |
-| macOS **1.1.0** | Apple Silicon · macOS 15+ | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.1.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) |
+| macOS **1.2.0** | Apple Silicon · macOS 15+ | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [SHA-256](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip.sha256) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) |
 
-You can [build macOS **1.2.0** from source](macos/README.md#build-and-test) before the ZIP is published. [What’s new in 1.2.0](CHANGELOG.md#macos-120)
+Run `shasum -a 256 -c JavMetaLite-macOS-arm64-Release-adhoc.zip.sha256` in the folder containing the Mac ZIP and checksum.
 
 Windows uses WebView2 for its embedded browser. The macOS package is ad-hoc signed and has not been notarized. See the [first-launch guide](macos/README.md#first-launch). Intel Macs are untested.
 
@@ -26,7 +26,7 @@ Windows uses WebView2 for its embedded browser. The macOS package is ad-hoc sign
 <sub>Windows 1.4.0</sub>
 
 ![Movie queue, local artwork and save settings in the macOS workbench](docs/images/macos-1.2.0-workspace.en.png)<br>
-<sub>macOS 1.2.0</sub>
+<sub>macOS 1.2.0</sub> · [What’s new in 1.2.0](CHANGELOG.md#macos-120)
 
 Save previews and results start with one collapsed row per movie. Open a row to check file changes or reveal a saved file in Finder.
 

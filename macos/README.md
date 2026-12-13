@@ -4,14 +4,18 @@ A native editor for reviewing movie metadata and artwork, editing local NFO file
 
 ## Run
 
-[Build macOS 1.2.0 from source](#build-and-test) to try the [new workbench and per-movie save previews](../CHANGELOG.md#macos-120) before the 1.2.0 ZIP is published.
+Download the [macOS 1.2.0 ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) and its [SHA-256 checksum](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip.sha256). In the directory containing both files, run
 
-Download the published [macOS 1.1.0](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0), extract the [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.1.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) and open `JavMetaLite.app`. Apple Silicon and macOS 15+ are required; no .NET installation is needed. The package is ad-hoc signed, without Developer ID or notarization; Gatekeeper acceptance is not established. Intel is unverified. This is the project’s GitHub distribution format; it does not mean Apple has verified the publisher or scanned the app.
+```sh
+shasum -a 256 -c JavMetaLite-macOS-arm64-Release-adhoc.zip.sha256
+```
+
+After the check reports `OK`, extract the ZIP and open `JavMetaLite.app`. The app includes its .NET runtime. This Apple Silicon build is ad-hoc signed and has not been notarized. See [First launch](#first-launch) if macOS requests approval. Intel Macs are untested.
 
 ![Movie queue, local artwork, metadata and save settings](../docs/images/macos-1.2.0-workspace.en.png)<br>
 <sub>macOS 1.2.0</sub>
 
-[1.2.0 screenshots](../docs/SCREENSHOTS.md#macos-120) · [Published 1.1.0 screenshots](../docs/SCREENSHOTS.md#macos-110)
+[1.2.0 screenshots](../docs/SCREENSHOTS.md#macos-120) · [Previous 1.1.0 screenshots](../docs/SCREENSHOTS.md#macos-110)
 
 ## First launch
 
@@ -66,7 +70,7 @@ Command-O imports, Command-F searches the queue, Command-R queries the current m
 
 The image viewer offers side arrows, Close on the left, Fit and Actual Size. Mouse wheel/pinch zoom, precise trackpad pan and Command-scroll zoom are native adapters; physical-device acceptance remains separate from API tests. Cached-source selection does not start a new query, and late image results cannot replace another review.
 
-[1.2.0 changes](../CHANGELOG.md#macos-120) · [1.1.0 release notes](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) · [Verified scope](../docs/macos/STATUS.md) · [Testing](../docs/macos/TESTING.md) · [Architecture](../docs/macos/ARCHITECTURE.md) · [Protocol](../docs/macos/PROTOCOL.md) · [Safety](../docs/macos/SAFETY-MATRIX.md) · [Releasing](../docs/macos/RELEASING.md)
+[1.2.0 changes](../CHANGELOG.md#macos-120) · [1.2.0 release notes](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) · [Verified scope](../docs/macos/STATUS.md) · [Testing](../docs/macos/TESTING.md) · [Architecture](../docs/macos/ARCHITECTURE.md) · [Protocol](../docs/macos/PROTOCOL.md) · [Safety](../docs/macos/SAFETY-MATRIX.md) · [Releasing](../docs/macos/RELEASING.md)
 
 [MIT license](../LICENSE) · [Third-party notices](../THIRD_PARTY_NOTICES.md).
 
