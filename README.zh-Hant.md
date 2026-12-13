@@ -37,8 +37,23 @@ Windows 內建瀏覽器需要 WebView2。Mac 版採用 ad-hoc 簽署，尚未公
 
 ## 從原始碼建置
 
-複製儲存庫並安裝 [global.json](global.json) 指定的 .NET SDK。
+安裝 Git 和 [global.json](global.json) 指定的確切 .NET SDK，複製儲存庫後在根目錄執行：
 
-[建置 Windows 版](windows/README.md#build-and-run) · [建置 Mac 版](macos/README.md#build-and-test) · [儲存庫結構](docs/maintainer/REPOSITORY.md)
+**Windows（PowerShell）**
 
-[文件](docs/README.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+```powershell
+dotnet build .\windows\JavMetaLite.App\JavMetaLite.App.csproj -c Release
+.\scripts\New-ReleasePackage.ps1
+.\scripts\Test-PortablePackage.ps1
+```
+
+**macOS（需含 macOS 15+ SDK 的 Xcode 或 Command Line Tools）**
+
+```sh
+./scripts/macos/package.sh --arch arm64 --configuration Release --sign-mode adhoc
+./scripts/macos/test.sh --arch arm64 --configuration Release
+```
+
+首次建置會還原 NuGet 相依套件。輸出目錄：Windows 為 `release/`，macOS 為 `artifacts/macos/`。 [Windows](windows/README.md) · [macOS](macos/README.md)
+
+[儲存庫結構](docs/maintainer/REPOSITORY.md) · [文件](docs/README.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

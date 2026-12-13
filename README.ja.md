@@ -37,8 +37,23 @@ Windows 版の内蔵ブラウザーには WebView2 が必要です。Mac 版は�
 
 ## ソースからビルド
 
-リポジトリをクローンし、[global.json](global.json) で指定された .NET SDK をインストールします。
+Git と [global.json](global.json) 指定の .NET SDK をインストールし、リポジトリをクローンしてルートで実行します。
 
-[Windows 版のビルド](windows/README.md#build-and-run) · [Mac 版のビルド](macos/README.md#build-and-test) · [リポジトリ構成](docs/maintainer/REPOSITORY.md)
+**Windows（PowerShell）**
 
-[ドキュメント](docs/README.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+```powershell
+dotnet build .\windows\JavMetaLite.App\JavMetaLite.App.csproj -c Release
+.\scripts\New-ReleasePackage.ps1
+.\scripts\Test-PortablePackage.ps1
+```
+
+**macOS（macOS 15 以降の SDK を含む Xcode または Command Line Tools）**
+
+```sh
+./scripts/macos/package.sh --arch arm64 --configuration Release --sign-mode adhoc
+./scripts/macos/test.sh --arch arm64 --configuration Release
+```
+
+初回ビルド時に NuGet パッケージを復元します。出力先は Windows が `release/`、macOS が `artifacts/macos/` です。 [Windows](windows/README.md) · [macOS](macos/README.md)
+
+[リポジトリ構成](docs/maintainer/REPOSITORY.md) · [ドキュメント](docs/README.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
