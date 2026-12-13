@@ -14,9 +14,9 @@ JavMetaLite 可以逐部或批量整理本地影片。在同一页核对影片�
 | 平台 | 要求 | 下载 |
 | --- | --- | --- |
 | Windows **1.4.0** | Windows 10/11 x64 | [便携 ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.0/JavMetaLite-v1.4.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.0) |
-| macOS **1.1.0** | Apple Silicon · macOS 15+ | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.1.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) |
+| macOS **1.2.0** | Apple Silicon · macOS 15+ | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [SHA-256](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip.sha256) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) |
 
-macOS **1.2.0** 安装包发布前，可先[从源码构建](macos/README.md#build-and-test)。[查看 1.2.0 更新内容](CHANGELOG.md#macos-120)
+在 Mac 安装包和校验文件所在的目录运行 `shasum -a 256 -c JavMetaLite-macOS-arm64-Release-adhoc.zip.sha256`。
 
 Windows 内置浏览器需要 WebView2。macOS 包使用 ad-hoc 签名，尚未公证，详见[首次启动指南](macos/README.md#first-launch)。Intel Mac 尚未验证。
 
@@ -26,7 +26,7 @@ Windows 内置浏览器需要 WebView2。macOS 包使用 ad-hoc 签名，尚未�
 <sub>Windows 1.4.0</sub>
 
 ![macOS 工作台中的影片队列、本地图片和保存设置](docs/images/macos-1.2.0-workspace.zh-Hans.png)<br>
-<sub>macOS 1.2.0</sub>
+<sub>macOS 1.2.0</sub> · [查看 1.2.0 更新内容](CHANGELOG.md#macos-120)
 
 保存预览和操作结果按影片分组，默认收起。点开一部影片即可核对具体改动，保存后可在结果中点击文件名，在 Finder 里定位文件。
 

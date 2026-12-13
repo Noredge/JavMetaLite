@@ -7,7 +7,7 @@ Use the platform guides to install a published build or compile the current sour
 | Platform | Guide | Tests | Release information |
 | --- | --- | --- | --- |
 | Windows | [Installation and build](../windows/README.md) | [Development and testing](windows/TESTING.md) | [Published release](https://github.com/Noredge/JavMetaLite/releases/latest) |
-| macOS | [Installation and build](../macos/README.md) · [Bundled first-launch guide](macos/PACKAGE.md) | [Core/full and manual checks](macos/TESTING.md) | [Current verification limits](macos/STATUS.md) · [Published release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) |
+| macOS | [Installation and build](../macos/README.md) · [Bundled first-launch guide](macos/PACKAGE.md) | [Core/full and manual checks](macos/TESTING.md) | [Current verification limits](macos/STATUS.md) · [Published release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) |
 
 ## Maintained technical documents
 

@@ -1,8 +1,6 @@
 # macOS release procedure
 
-The next macOS release is **1.2.0** (build **54**), with planned tag `macos-v1.2.0`. Use the selected post-merge commit for release verification and packaging.
-
-The stable macOS release is **1.1.0**, tagged [`macos-v1.1.0`](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0), for Apple Silicon and macOS 15+. The [Windows release](https://github.com/Noredge/JavMetaLite/releases/latest) has its own assets and holds GitHub Latest status. See [verified scope](STATUS.md) and the [release checklist](RELEASE-CHECKLIST.md).
+The stable macOS release is **1.2.0** (build **54**), tagged [`macos-v1.2.0`](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0), for Apple Silicon and macOS 15+. The [Windows release](https://github.com/Noredge/JavMetaLite/releases/latest) has its own assets and holds GitHub Latest status. See [verified scope](STATUS.md) and the [release checklist](RELEASE-CHECKLIST.md).
 
 ## Freeze and validate
 

@@ -14,9 +14,9 @@ JavMetaLite は Windows と macOS で使える動画整理アプリです。作�
 | プラットフォーム | 動作環境 | ダウンロード |
 | --- | --- | --- |
 | Windows **1.4.0** | Windows 10/11 x64 | [ポータブル ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.0/JavMetaLite-v1.4.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.0) |
-| macOS **1.1.0** | Apple Silicon · macOS 15 以降 | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.1.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) |
+| macOS **1.2.0** | Apple Silicon · macOS 15 以降 | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [SHA-256](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip.sha256) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) |
 
-macOS **1.2.0** の ZIP 公開前に試すには、[ソースからビルド](macos/README.md#build-and-test)してください。[1.2.0 の変更点](CHANGELOG.md#macos-120)
+Mac 版の ZIP とチェックサムを同じフォルダに保存し、そこで `shasum -a 256 -c JavMetaLite-macOS-arm64-Release-adhoc.zip.sha256` を実行してください。
 
 Windows の内蔵ブラウザーには WebView2 が必要です。macOS 版はアドホック署名のみで未公証です。[初回起動ガイド](macos/README.md#first-launch)をご覧ください。Intel Mac は未検証です。
 
@@ -26,7 +26,7 @@ Windows の内蔵ブラウザーには WebView2 が必要です。macOS 版は�
 <sub>Windows 1.4.0</sub>
 
 ![macOS の作品一覧、ローカル画像と保存設定](docs/images/macos-1.2.0-workspace.ja.png)<br>
-<sub>macOS 1.2.0</sub>
+<sub>macOS 1.2.0</sub> · [1.2.0 の変更点](CHANGELOG.md#macos-120)
 
 保存前の変更内容と操作結果を作品ごとに折りたたんで表示します。作品をクリックすると変更の詳細を確認でき、保存後はファイル名をクリックして Finder で保存先を開けます。
 

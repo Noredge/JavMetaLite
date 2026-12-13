@@ -34,7 +34,7 @@ Use the arrow keys to move between images. The filmstrip separates local files f
 
 ## macOS 1.2.0
 
-[Build 1.2.0 from source](../macos/README.md#build-and-test) · [See the published 1.1.0 interface](#macos-110)
+[Download macOS 1.2.0](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) · [Previous version](#macos-110)
 
 Review a movie's poster, metadata and local stills together. The inspector on the right shows which files to write and where to save them.
 

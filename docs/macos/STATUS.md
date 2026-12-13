@@ -1,22 +1,18 @@
 # macOS 状态与验证范围
 
-## 1.2.0 源码
+macOS **1.2.0**（构建号 **54**）适用于 Apple Silicon，最低系统版本为 macOS 15。[下载与校验](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) · [变更记录](../../CHANGELOG.md#macos-120) · [界面截图](../SCREENSHOTS.md#macos-120) · [发布检查清单](RELEASE-CHECKLIST.md)
 
-当前源码为 **1.2.0**（构建号 **54**），支持 Apple Silicon 和 macOS 15 及以上版本。可查看[变更记录](../../CHANGELOG.md#macos-120)、[界面截图](../SCREENSHOTS.md#macos-120)和[发布检查清单](RELEASE-CHECKLIST.md)。最终安装包尚未发布。
-
-## 当前公开下载
-
-macOS **1.1.0**，Apple Silicon，最低部署目标 macOS 15。下载、精确源码提交、最终 ZIP 的 SHA-256、清单与门禁链接以 [macOS 1.1.0 Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) 为准。[Windows 正式版](https://github.com/Noredge/JavMetaLite/releases/latest) 独立发布并保留 Latest。
+[Windows 正式版](https://github.com/Noredge/JavMetaLite/releases/latest) 保持 GitHub Latest。
 
 GitHub 包采用 **ad-hoc 签名**，不提供 Developer ID 或公证。项目的 `github-adhoc` 政策允许正式发布，但不代表 Apple 身份验证、恶意软件扫描或 Gatekeeper 自动放行。首次打开方式见 [安装说明](../../macos/README.md#first-launch)。
 
-## 1.1.0 发布验证
+## 1.2.0 发布验证
 
-- 发布标签的 Apple Silicon 完整测试、应用打包和解压启动检查通过。同一提交的 Windows 回归测试与便携包校验通过。[Mac CI](https://github.com/Noredge/JavMetaLite/actions/runs/44570373664) · [Windows CI](https://github.com/Noredge/JavMetaLite/actions/runs/44570405698)
-- 在 Apple Silicon Mac（macOS 27.2.1）上打开正式 ZIP 中的应用并载入本地影片。用随包 Worker 关联已有 NFO 的副本，保存后回读，确认手动修改的标题和清空的评分均符合预期，原有导演、演员、简介、类型和来源网址均保留。
-- 公开下载的三个附件均已校验。版本、提交和 ZIP 的 SHA-256 可在[发布页](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0)核对。
+- [标签提交 1231380](https://github.com/Noredge/JavMetaLite/commit/1231380305020b17e9b32643bfed88b0250229e2) 的 [Mac 全量检查与打包](https://github.com/Noredge/JavMetaLite/actions/runs/49171658549) 和 [Windows 回归与便携包验证](https://github.com/Noredge/JavMetaLite/actions/runs/49171636430) 均通过。
+- 在 Apple Silicon Mac（macOS 27.2.1）解压并启动标签构建的应用，核对签名、随包 Worker 版本及源码清单。在原生窗口中导入临时影片、编辑标题、展开预览后取消，视频和 NFO 的哈希均未变化。再次预览并保存后，NFO 更新了标题并补齐 Jellyfin 番号标识，视频和其他字段保持不变。随包 Worker 的 10 项测试覆盖空标题、同名海报替换、取消和恢复归档。
+- 正式 ZIP、校验文件和清单均已从公开地址重新下载并与构建产物逐字节核对。应用使用 ad-hoc 签名。此次测试通过命令行启动，未覆盖首次浏览器下载后的手动放行。ZIP 的 SHA-256 为 `a21052f6ae5b954a21855c4cb6ae3fd05a8c70fdaf6425c3c5eb1fc52174f256`。
 
-1.0 版的磁盘映像、真实来源和压力测试数据保存在[当时的验证记录](https://github.com/Noredge/JavMetaLite/blob/macos-v1.0.1/docs/macos/STATUS.md)。
+[1.1.0 验证记录](https://github.com/Noredge/JavMetaLite/blob/macos-v1.1.0/docs/macos/STATUS.md) · [1.0 验证记录](https://github.com/Noredge/JavMetaLite/blob/macos-v1.0.1/docs/macos/STATUS.md)
 
 ## 使用与恢复边界
 
