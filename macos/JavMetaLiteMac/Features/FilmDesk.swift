@@ -176,3 +176,77 @@ struct NumberLookup: View {
         }.padding(22).frame(width: 370).onAppear { focused = true }
     }
 }
+
+// Both sheets share the same scroll behavior and row layout. Build the
+// potentially long list of files only after the user opens a movie.
+struct MovieDisclosureList<Rows: View>: View {
+    var maxHeight: CGFloat = 380
+    @ViewBuilder let rows: (ScrollViewProxy) -> Rows
+    @ViewState private var listHeight: CGFloat = 128
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) { rows(reader) }
+                    .padding(3)
+                    .onGeometryChange(for: CGFloat.self) { min(maxHeight, max(64, ceil($0.size.height))) } action: { listHeight = $0 }
+            }.frame(height: listHeight).scrollBounceBehavior(.basedOnSize)
+        }
+    }
+}
+
+struct MovieDisclosureRow<Accessory: View, Details: View>: View {
+    @EnvironmentObject var store: WorkspaceStore
+    let jobID: String
+    let reader: ScrollViewProxy
+    var hasDetails = true
+    @ViewBuilder let accessory: () -> Accessory
+    @ViewBuilder let details: () -> Details
+    @ViewState private var expanded = false
+    @ViewState private var hovered = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if hasDetails {
+                Button { expanded.toggle() } label: { summary }
+                    .buttonStyle(.plain).accessibilityValue(tr(expanded ? "expanded" : "collapsed"))
+                    .background(hovered ? FilmDesk.accent.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                    .onHover { hovered = $0 }
+                    .onChange(of: expanded) { _, isOpen in if isOpen { reader.scrollTo(jobID, anchor: .top) } }
+            } else {
+                summary
+            }
+            if expanded {
+                Divider()
+                details()
+            }
+        }
+        .background(FilmDesk.surface, in: RoundedRectangle(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(FilmDesk.line).allowsHitTesting(false) }
+    }
+
+    private var summary: some View {
+        let job = store.jobWithID(jobID)
+        let id = job?.metadata["id"].stringValue ?? ""
+        let title = job.map { store.displayTitle(for: $0) } ?? store.jobLabel(jobID)
+        return HStack(spacing: 10) {
+            Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                .font(.caption.weight(.bold)).frame(width: 12).foregroundStyle(.secondary)
+                .opacity(hasDetails ? 1 : 0).accessibilityHidden(true)
+            if !id.isEmpty {
+                Text(id).font(.system(.callout, design: .monospaced).weight(.semibold)).lineLimit(1)
+                    .foregroundStyle(FilmDesk.accent).padding(.horizontal, 7).padding(.vertical, 4)
+                    .background(FilmDesk.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 5))
+                    .layoutPriority(1)
+            }
+            if id != title {
+                Text(title).font(.headline).lineLimit(expanded ? nil : 1)
+                    .multilineTextAlignment(.leading).help(title)
+            }
+            Spacer(minLength: 0)
+            accessory()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+    }
+}

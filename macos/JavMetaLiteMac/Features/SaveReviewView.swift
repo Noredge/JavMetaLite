@@ -10,72 +10,50 @@ struct SaveReviewView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(tr("reviewSaveTitle")).font(.system(size: 23, weight: .bold)).accessibilityAddTraits(.isHeader)
-                    Text(preview.combinesParts ? String(format: tr("reviewCombinedPartsCount"), preview.jobIDs.count) : String(format: tr("reviewMovieCount"), preview.jobs.count))
+                Text(tr("reviewSaveTitle")).font(.system(size: 22, weight: .bold)).accessibilityAddTraits(.isHeader)
+                if preview.combinesParts {
+                    Text(String(format: tr("reviewCombinedPartsCount"), preview.jobIDs.count))
                         .font(.callout).foregroundStyle(.secondary)
+                } else if preview.jobs.count > 1 {
+                    Text(String(format: tr("movieCount"), preview.jobs.count))
+                        .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image(systemName: "doc.text.magnifyingglass").font(.title).foregroundStyle(FilmDesk.accent)
+                Image(systemName: "doc.text.magnifyingglass").font(.title2).foregroundStyle(FilmDesk.accent)
+                    .accessibilityHidden(true)
             }
-            HStack(spacing: 18) {
+            if preview.jobs.count > 1 {
                 let summary = preview.summary
-                Label(String(format: tr("previewChangeCount"), summary.entries), systemImage: "list.bullet")
-                if summary.updates > 0 {
-                    Label(String(format: tr("previewReplacements"), summary.updates), systemImage: "arrow.triangle.2.circlepath")
-                        .foregroundStyle(FilmDesk.amber)
-                }
-                if summary.removals > 0 {
-                    Label(String(format: tr("previewRemovals"), summary.removals), systemImage: "minus.circle")
-                        .foregroundStyle(.red)
-                }
-            }.font(.callout.monospacedDigit().weight(.medium))
+                HStack(spacing: 18) {
+                    Label(String(format: tr("previewChangeCount"), summary.edits), systemImage: "list.bullet")
+                    if summary.updates > 0 {
+                        Label(String(format: tr("previewReplacements"), summary.updates), systemImage: "arrow.triangle.2.circlepath")
+                            .foregroundStyle(FilmDesk.amber)
+                    }
+                    if summary.removals > 0 {
+                        Label(String(format: tr("previewRemovals"), summary.removals), systemImage: "minus.circle")
+                            .foregroundStyle(.red)
+                    }
+                }.font(.callout.monospacedDigit().weight(.medium))
+            }
             if !preview.canExecute || store.previewStale {
                 Label(tr(store.previewStale ? "previewStale" : "saveBlockedSummary"), systemImage: "exclamationmark.octagon.fill")
                     .font(.callout.weight(.medium)).foregroundStyle(FilmDesk.amber)
             }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(preview.jobs) { group in
-                        VStack(alignment: .leading, spacing: 10) {
-                            if let job = store.jobWithID(group.jobID) {
-                                let id = store.value("id", job: job)
-                                let name = store.displayTitle(for: job)
-                                Text(id.isEmpty || id == name ? name : id + "   ·   " + name)
-                                    .font(.headline).lineLimit(2)
-                                if hasUnloadedSelection(job) {
-                                    Text(tr("saveWithoutLoadedPreviews")).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            if let title = group.nfoTitle {
-                                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                    Text(tr("plannedNfoTitle")).foregroundStyle(.secondary)
-                                    Text(title.isEmpty ? tr("untitledMovie") : title).textSelection(.enabled)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }.font(.callout)
-                            }
-                            if let bytes = group.verifiedCopyBytes {
-                                Label(String(format: tr("verifiedBytes"), ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)),
-                                      systemImage: "externaldrive.badge.checkmark").foregroundStyle(FilmDesk.accent).font(.callout)
-                            }
-                            ForEach(group.blockingConflicts, id: \.self) { conflictRow($0) }
-                            ForEach(group.changes.indices, id: \.self) { index in
-                                Divider()
-                                changeRow(group.changes[index])
-                            }
-                            ForEach(displayWarnings(group.warnings), id: \.self) {
-                                Label($0, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(FilmDesk.amber)
-                            }
-                        }.padding(16).background(FilmDesk.surface, in: RoundedRectangle(cornerRadius: 11))
-                            .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(FilmDesk.line).allowsHitTesting(false) }
+            MovieDisclosureList(maxHeight: 332) { reader in
+                ForEach(preview.jobs) { group in
+                    MovieDisclosureRow(jobID: group.jobID, reader: reader) {
+                        movieSummary(group)
+                    } details: {
+                        movieDetails(group)
                     }
-                    ForEach(displayWarnings(preview.warnings, excluding: Set(preview.jobs.flatMap { $0.warnings }.map(warningLabel))), id: \.self) {
-                        Label($0, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(FilmDesk.amber)
-                    }
-                    let listed = Set(preview.jobs.flatMap(\.blockingConflicts))
-                    ForEach(preview.blockingConflicts.filter { !listed.contains($0) }, id: \.self) { conflictRow($0) }
                 }
-            }
+                ForEach(displayWarnings(preview.warnings, excluding: Set(preview.jobs.flatMap { $0.warnings }.map(warningLabel))), id: \.self) {
+                    Label($0, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(FilmDesk.amber)
+                }
+                let listed = Set(preview.jobs.flatMap(\.blockingConflicts))
+                ForEach(preview.blockingConflicts.filter { !listed.contains($0) }, id: \.self) { conflictRow($0) }
+            }.id(preview.planID)
             Divider()
             Text(tr("reviewSaveConsent")).font(.callout).fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -85,8 +63,69 @@ struct SaveReviewView: View {
                 Button(tr("confirmSave")) { store.save() }.buttonStyle(DeskPrimaryButton()).keyboardShortcut(.defaultAction)
                     .disabled(!preview.canExecute || store.previewStale || store.working)
             }
-        }.padding(22).frame(width: 760, height: 550).background(FilmDesk.paper).tint(FilmDesk.accent)
+        }.padding(22).frame(width: 760).background(FilmDesk.paper).tint(FilmDesk.accent)
     }
+
+    private func movieSummary(_ group: SavePreviewJob) -> some View {
+        HStack(spacing: 10) {
+            if group.summary.hasConflict {
+                Label(tr("previewConflict"), systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+            } else if let warning = group.additionalWarnings.first {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(FilmDesk.amber)
+                    .accessibilityLabel(warningLabel(warning)).help(warningLabel(warning))
+            }
+            if preview.jobs.count == 1 && group.summary.updates > 0 {
+                Text(String(format: tr("previewReplacements"), group.summary.updates)).foregroundStyle(FilmDesk.amber)
+            }
+            if group.summary.removals > 0 {
+                Text(String(format: tr("previewRemovals"), group.summary.removals)).foregroundStyle(.red)
+            }
+            if preview.jobs.count > 1 || group.summary.edits == 0 || group.summary.edits > group.summary.updates + group.summary.removals {
+                Text(String(format: tr("previewEdits"), group.summary.edits)).foregroundStyle(.secondary)
+            }
+        }.font(.callout.monospacedDigit().weight(.medium)).fixedSize()
+    }
+
+    private func movieDetails(_ group: SavePreviewJob) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(group.blockingConflicts, id: \.self) { conflictRow($0) }
+            ForEach(displayWarnings(group.additionalWarnings), id: \.self) {
+                Label($0, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(FilmDesk.amber)
+                    .textSelection(.enabled)
+            }
+            if let job = store.jobWithID(group.jobID), hasUnloadedSelection(job) {
+                Text(tr("saveWithoutLoadedPreviews")).font(.caption).foregroundStyle(.secondary)
+            }
+            if let title = group.nfoTitle {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(tr("plannedNfoTitle")).foregroundStyle(.secondary).fixedSize()
+                    Text(title.isEmpty ? tr("untitledMovie") : title).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }.font(.callout)
+            }
+            if let bytes = group.verifiedCopyBytes {
+                Label(String(format: tr("verifiedBytes"), ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)),
+                      systemImage: "externaldrive.badge.checkmark").foregroundStyle(FilmDesk.accent).font(.callout)
+            }
+            let edits = group.changes.filter { !SavePreview.Summary.isUnchanged($0) || $0["conflict"].boolValue }
+            let kept = group.changes.filter { SavePreview.Summary.isUnchanged($0) && !$0["conflict"].boolValue }
+            changeRows(edits)
+            if !kept.isEmpty {
+                Divider()
+                DisclosureGroup(String(format: tr("previewKept"), kept.count)) {
+                    changeRows(kept)
+                }.font(.callout)
+            }
+        }.padding(.leading, 36).padding(.trailing, 16).padding(.vertical, 14)
+    }
+
+    private func changeRows(_ changes: [JSONValue]) -> some View {
+        ForEach(changes.indices, id: \.self) { index in
+            if index > 0 { Divider() }
+            changeRow(changes[index])
+        }
+    }
+
     private func hasUnloadedSelection(_ job: MovieJobSnapshot) -> Bool {
         job.artwork.contains { art in
             guard art["selected"].boolValue, store.artworkPaths[store.artworkKey(art, jobID: job.jobID)] == nil else { return false }
@@ -102,7 +141,7 @@ struct SaveReviewView: View {
         let operation = change["operation"].stringValue
         let color: Color = if change["conflict"].boolValue || operation == "RemoveFile" { .red }
             else if SavePreview.Summary.isUpdate(operation) { FilmDesk.amber }
-            else if operation == "KeepFile" && !isPreservedMove(change) { .secondary }
+            else if operation == "KeepFile" && !SavePreview.Summary.isPreservedMove(change) { .secondary }
             else { FilmDesk.accent }
         return HStack(alignment: .top, spacing: 14) {
             Text(operationLabel(change)).font(.callout.weight(.semibold)).foregroundStyle(color)
@@ -139,7 +178,7 @@ struct SaveReviewView: View {
         }.font(.callout).padding(10).background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
     }
     func changeReason(_ change: JSONValue) -> String {
-        if change["operation"].stringValue == "KeepFile" { return tr(isPreservedMove(change) ? "preservedMoveReason" : "keepFileReason") }
+        if change["operation"].stringValue == "KeepFile" { return tr(SavePreview.Summary.isPreservedMove(change) ? "preservedMoveReason" : "keepFileReason") }
         if change["operation"].stringValue == "CopyAndVerifyVideo" { return tr("verifiedCopyNote") }
         if change["operation"].stringValue == "RemoveFile" { return tr("removePlannedFileReason") }
         let ext = URL(fileURLWithPath: change["target"].stringValue).pathExtension.lowercased()
@@ -147,11 +186,8 @@ struct SaveReviewView: View {
         if ["jpg", "jpeg", "png", "webp"].contains(ext) { return tr("artworkChangeReason") }
         return change["reason"].stringValue
     }
-    private func isPreservedMove(_ change: JSONValue) -> Bool {
-        change["operation"].stringValue == "KeepFile" && !change["source"].stringValue.isEmpty && change["source"] != change["target"]
-    }
     func operationLabel(_ change: JSONValue) -> String {
-        if isPreservedMove(change) { return tr("operation.preservedMove") }
+        if SavePreview.Summary.isPreservedMove(change) { return tr("operation.preservedMove") }
         let operation = change["operation"].stringValue
         let key = "operation." + operation.lowercased()
         let translated = tr(key)

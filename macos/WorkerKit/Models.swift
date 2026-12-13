@@ -160,9 +160,11 @@ public struct SavePreviewJob: Identifiable, Sendable {
     public let jobID: String
     public let reviewRevision: Int
     public let changes: [JSONValue]
+    public let summary: SavePreview.Summary
     public let nfoTitle: String?
     public let verifiedCopyBytes: Int64?
     public let warnings: [String]
+    public let additionalWarnings: [String]
     public let blockingConflicts: [String]
     public init(_ json: JSONValue) {
         jobID = json["jobId"].stringValue; reviewRevision = json["reviewRevision"].intValue
@@ -173,6 +175,19 @@ public struct SavePreviewJob: Identifiable, Sendable {
         } else { verifiedCopyBytes = nil }
         warnings = json["warnings"].arrayValue.map(\.stringValue)
         blockingConflicts = json["blockingConflicts"].arrayValue.map { $0.stringValue.isEmpty ? $0["message"].stringValue : $0.stringValue }
+        summary = SavePreview.Summary(changes: changes, blocked: !blockingConflicts.isEmpty)
+        // The Worker also lists existing replacement targets as bare paths.
+        // Only suppress an exact repeat of an explicitly labeled change.
+        if warnings.isEmpty || summary.updates == 0 {
+            additionalWarnings = warnings
+        } else {
+            let targets = Set(changes.compactMap { change -> Data? in
+                let path = change["target"].stringValue
+                guard !path.isEmpty, SavePreview.Summary.isUpdate(change["operation"].stringValue) else { return nil }
+                return Data(path.utf8)
+            })
+            additionalWarnings = warnings.filter { !targets.contains(Data($0.utf8)) }
+        }
     }
 }
 
@@ -191,23 +206,42 @@ public struct SavePreview: Identifiable, Sendable {
     public var combinesParts: Bool { sourceJobIDs.count > jobs.count }
     public struct Summary: Sendable {
         public private(set) var entries = 0
+        public private(set) var edits = 0
         public private(set) var updates = 0
         public private(set) var removals = 0
         public private(set) var transfersVideo = false
+        public private(set) var hasConflict = false
         public static func isUpdate(_ operation: String) -> Bool {
             ["UpdateFile", "OverwriteFile", "ReplaceImage"].contains(operation)
         }
+        public static func isPreservedMove(_ change: JSONValue) -> Bool {
+            change["operation"].stringValue == "KeepFile" && !change["source"].stringValue.isEmpty && change["source"] != change["target"]
+        }
+        public static func isUnchanged(_ change: JSONValue) -> Bool {
+            change["operation"].stringValue == "KeepFile" && !isPreservedMove(change)
+        }
+        fileprivate init(changes: [JSONValue], blocked: Bool) {
+            entries = changes.count
+            hasConflict = blocked
+            for change in changes {
+                let operation = change["operation"].stringValue
+                if !Self.isUnchanged(change) { edits += 1 }
+                if Self.isUpdate(operation) { updates += 1 }
+                if operation == "RemoveFile" { removals += 1 }
+                if change["conflict"].boolValue { hasConflict = true }
+                if ["MoveVideo", "RenameVideo", "MoveAndRenameVideo", "CopyAndVerifyVideo", "CopyVideo"].contains(operation) {
+                    transfersVideo = true
+                }
+            }
+        }
         fileprivate init(jobs: [SavePreviewJob]) {
             for job in jobs {
-                for change in job.changes {
-                    let operation = change["operation"].stringValue
-                    entries += 1
-                    if Self.isUpdate(operation) { updates += 1 }
-                    if operation == "RemoveFile" { removals += 1 }
-                    if ["MoveVideo", "RenameVideo", "MoveAndRenameVideo", "CopyAndVerifyVideo", "CopyVideo"].contains(operation) {
-                        transfersVideo = true
-                    }
-                }
+                entries += job.summary.entries
+                edits += job.summary.edits
+                updates += job.summary.updates
+                removals += job.summary.removals
+                transfersVideo = transfersVideo || job.summary.transfersVideo
+                hasConflict = hasConflict || job.summary.hasConflict
             }
         }
     }

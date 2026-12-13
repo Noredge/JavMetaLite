@@ -230,7 +230,8 @@
 "partsNoWriteYet" = "此步骤仅准备预览。保存成功后队列保留一个合并影片任务。";
 "previewCombinedParts" = "预览合并影片";
 "reviewCombinedPartsCount" = "作为一部影片处理 · %d 个已确认顺序的分段";
-"reviewMovieCount" = "%d 部影片 · 请检查下列每项磁盘变更";
+"previewEdits" = "变更 %d 项";
+"previewConflict" = "有冲突";
 "fullOutputNote" = "支持 NFO、所选图片、批量审核与视频校验整理。默认开启保存预览；图片移到废纸篓需单独确认。";
 "removePlannedFileReason" = "仅移除此明确列在替换计划中的文件。";
 "artworkChangeReason" = "按共享输出规则写出所选图片。";
@@ -446,7 +447,7 @@
 "conflict.crossJob" = "多部影片的输入或输出路径冲突：%@";
 "conflict.sidecarConsent" = "此计划未授权替换已有 NFO 和图片，请重新生成预览。";
 
-"reviewSaveConsent" = "确认保存即应用下列变更，包括替换列出的已有 NFO 和图片；视频不会被覆盖。";
+"reviewSaveConsent" = "确认保存会应用所有列出的变更，包括收起的项目。已有的 NFO 和图片可能被替换，视频不会被覆盖。";
 
 "preferencesSavedAutomatically" = "设置会自动记住，下次打开时恢复。";
 "engineExited" = "资料引擎已退出";
@@ -556,8 +557,9 @@
 "scopeWarning" = "批量操作也会包含隐藏的已勾选影片。";
 "outputSummary" = "已选 %d 项输出";
 "previewReplacements" = "更新或替换 %d 项";
-"previewChangeCount" = "共 %d 项";
+"previewChangeCount" = "共变更 %d 项";
 "previewRemovals" = "移除 %d 项";
 "plannedNfoTitle" = "NFO 标题";
 "verifiedBytes" = "复制并校验 %@ · SHA-256";
 "selectOutput" = "请至少选择一项输出";
+"previewKept" = "原样保留 %d 项";

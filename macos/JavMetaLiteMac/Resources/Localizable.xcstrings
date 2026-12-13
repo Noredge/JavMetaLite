@@ -6441,30 +6441,58 @@
         }
       }
     },
-    "reviewMovieCount": {
+    "previewEdits": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d movies · review every disk change below"
+            "value": "Changes · %d"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d 部影片 · 请检查下列每项磁盘变更"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d 作品 · 以下のすべての変更を確認してください"
+            "value": "变更 %d 项"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d 部影片 · 請檢查下列每項磁碟變更"
+            "value": "變更 %d 項"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更 %d 件"
+          }
+        }
+      }
+    },
+    "previewConflict": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有冲突"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有衝突"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "競合あり"
           }
         }
       }
@@ -12466,25 +12494,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Confirm Save applies the changes below, including replacement of listed NFO and artwork files. Videos are never overwritten."
+            "value": "Confirm Save applies all listed changes, including collapsed items. Existing NFO files and images may be replaced. Videos are never overwritten."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "确认保存即应用下列变更，包括替换列出的已有 NFO 和图片；视频不会被覆盖。"
+            "value": "确认保存会应用所有列出的变更，包括收起的项目。已有的 NFO 和图片可能被替换，视频不会被覆盖。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "確認儲存即套用下列變更，包括替換列出的現有 NFO 和圖片；影片不會被覆寫。"
+            "value": "確認儲存會套用所有列出的變更，包括收合的項目。現有的 NFO 和圖片可能會被取代，影片不會被覆寫。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "保存を確定すると、一覧にある既存の NFO と画像の置換を含む変更を適用します。動画は上書きしません。"
+            "value": "保存を確定すると、折りたたんだ項目を含むすべての変更が適用されます。既存の NFO と画像は置き換えられる場合があります。動画は上書きされません。"
           }
         }
       }
@@ -15574,25 +15602,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d entries"
+            "value": "Total changes · %d"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "共 %d 项"
+            "value": "共变更 %d 项"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "共 %d 項"
+            "value": "共變更 %d 項"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "全 %d 件"
+            "value": "変更は合計 %d 件"
           }
         }
       }
@@ -15602,7 +15630,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d removals"
+            "value": "Removals · %d"
           }
         },
         "zh-Hans": {
@@ -15705,6 +15733,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "出力項目を選択してください"
+          }
+        }
+      }
+    },
+    "previewKept": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unchanged · %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原样保留 %d 项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留原狀 %d 項"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更なし %d 件"
           }
         }
       }

@@ -230,7 +230,8 @@
 "partsNoWriteYet" = "This step only prepares a preview. After a successful save, the queue keeps one combined movie.";
 "previewCombinedParts" = "Preview Combined Movie";
 "reviewCombinedPartsCount" = "One movie · %d confirmed, ordered parts";
-"reviewMovieCount" = "%d movies · review every disk change below";
+"previewEdits" = "Changes · %d";
+"previewConflict" = "Conflict";
 "fullOutputNote" = "NFO, selected artwork, batch review and verified video organization are available. Preview is enabled by default; moving images to Trash has a separate confirmation.";
 "removePlannedFileReason" = "Remove only the file explicitly listed in this confirmed replacement plan.";
 "artworkChangeReason" = "Write the chosen artwork using the shared output rules.";
@@ -446,7 +447,7 @@
 "conflict.crossJob" = "Multiple movies use the same input or output path: %@";
 "conflict.sidecarConsent" = "This plan does not authorize replacing existing NFO and artwork. Generate a new preview.";
 
-"reviewSaveConsent" = "Confirm Save applies the changes below, including replacement of listed NFO and artwork files. Videos are never overwritten.";
+"reviewSaveConsent" = "Confirm Save applies all listed changes, including collapsed items. Existing NFO files and images may be replaced. Videos are never overwritten.";
 
 "preferencesSavedAutomatically" = "Your settings are remembered automatically for the next launch.";
 "engineExited" = "The metadata engine has exited";
@@ -556,8 +557,9 @@
 "scopeWarning" = "Hidden checks are included in batch actions.";
 "outputSummary" = "%d outputs selected";
 "previewReplacements" = "%d updated or replaced";
-"previewChangeCount" = "%d entries";
-"previewRemovals" = "%d removals";
+"previewChangeCount" = "Total changes · %d";
+"previewRemovals" = "Removals · %d";
 "plannedNfoTitle" = "NFO title";
 "verifiedBytes" = "Copy and verify %@ · SHA-256";
 "selectOutput" = "Choose at least one output";
+"previewKept" = "Unchanged · %d";

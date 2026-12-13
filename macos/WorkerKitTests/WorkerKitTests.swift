@@ -193,6 +193,7 @@ struct WorkerKitTests {
             .map { JSONValue.object(["operation": .string($0)]) }
         let single = SavePreview(.object(["changes": .array(changes)]))
         #expect(single.summary.entries == 6 && single.summary.updates == 3 && single.summary.removals == 1)
+        #expect(single.summary.edits == 5 && single.jobs.first?.summary.edits == 5)
         #expect(!single.containsVideoTransfer)
         #expect(single.jobs.first?.nfoTitle == nil && single.jobs.first?.verifiedCopyBytes == nil)
         let transfer = SavePreviewJob(.object(["nfoTitle": .string("DEMO-401 · 北岸"), "verifiedCopyBytes": .number(9_901_234_567)]))
@@ -201,6 +202,28 @@ struct WorkerKitTests {
         let batch = SavePreview(.object(["changes": .array(changes), "jobs": .array([
             .object(["jobId": .string("job-a"), "changes": .array(changes)])])]))
         #expect(batch.summary.entries == 6 && batch.summary.updates == 3 && batch.summary.removals == 1)
+        #expect(batch.summary.edits == 5 && !batch.summary.hasConflict)
+    }
+    @Test func collapsedMovieCountsExcludeUnmovedFilesButKeepMovesRemovalsAndConflicts() {
+        func keep(_ source: String, _ target: String) -> JSONValue {
+            .object(["operation": .string("KeepFile"), "source": .string(source), "target": .string(target)])
+        }
+        let preserved = keep("/a/poster.jpg", "/a/poster.jpg")
+        let moved = keep("/a/cover.jpg", "/b/cover.jpg")
+        let missing = keep("", "/a/missing.jpg")
+        let removed = JSONValue.object(["operation": .string("RemoveFile"), "conflict": .bool(true)])
+        let plan = SavePreview(.object(["jobs": .array([
+            .object(["jobId": .string("a"), "changes": .array([preserved, missing])]),
+            .object(["jobId": .string("b"), "changes": .array([moved, removed])]),
+            .object(["jobId": .string("c"), "blockingConflicts": .array([.string("Cross-job collision")])])
+        ])]))
+        #expect(plan.jobs.map { $0.summary.edits } == [0, 2, 0])
+        #expect(plan.jobs.map { $0.summary.hasConflict } == [false, true, true])
+        #expect(plan.jobs.map { $0.summary.removals } == [0, 1, 0])
+        #expect(plan.summary.entries == 4 && plan.summary.edits == 2 && plan.summary.removals == 1)
+        #expect(plan.summary.hasConflict && !plan.containsVideoTransfer)
+        #expect(SavePreview.Summary.isPreservedMove(moved))
+        #expect(!SavePreview.Summary.isPreservedMove(missing))
     }
     @Test func testAggregatePreviewRetainsEveryRevisionAndVideoTransfer() {
         let preview = SavePreview(.object([
@@ -214,8 +237,22 @@ struct WorkerKitTests {
         #expect(preview.jobIDs == ["job-a", "job-b"])
         #expect(preview.jobs.map(\.reviewRevision) == [9, 12])
         #expect(preview.containsVideoTransfer)
+        #expect(preview.jobs[0].summary.transfersVideo && !preview.jobs[1].summary.transfersVideo)
         #expect(!preview.canExecute)
         #expect(preview.jobs[1].blockingConflicts.count == 1)
+    }
+    @Test func previewOnlySuppressesExactDuplicateReplacementPathsInMovieDetails() {
+        let target = "/tmp/e\u{301}/DEMO-100.nfo"
+        let differentBytes = target.precomposedStringWithCanonicalMapping
+        let messages = [target, differentBytes, "This output requires review.", "/tmp/other.nfo"]
+        let group = SavePreviewJob(.object([
+            "warnings": .array(messages.map(JSONValue.string)),
+            "changes": .array([.object(["operation": .string("UpdateFile"), "target": .string(target)])])
+        ]))
+        #expect(group.warnings.count == 4)
+        #expect(group.additionalWarnings.map { Data($0.utf8) } == messages.dropFirst().map { Data($0.utf8) })
+        let warningOnly = SavePreviewJob(.object(["warnings": .array([.string(target)])]))
+        #expect(warningOnly.additionalWarnings == [target])
     }
     @Test func testPartialAndCleanupOutcomesNeverBecomeFullSuccess() {
         for reason in ["partialFailure", "canceled", "cleanupRequired", "recoveryRequired"] {

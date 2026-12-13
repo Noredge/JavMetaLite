@@ -102,8 +102,6 @@ struct BatchSummaryView: View {
 struct BatchResultView: View {
     @EnvironmentObject var store: WorkspaceStore
     @Environment(\.dismiss) private var dismiss
-    @ViewState private var listHeight: CGFloat = 128
-
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
@@ -112,43 +110,34 @@ struct BatchResultView: View {
                 Image(systemName: "list.bullet.clipboard").font(.title2).foregroundStyle(FilmDesk.accent)
                     .accessibilityHidden(true)
             }
-            ScrollViewReader { reader in
-                ScrollView {
-                    rows(reader)
-                        .onGeometryChange(for: CGFloat.self) { min(380, max(64, ceil($0.size.height))) } action: { listHeight = $0 }
-                }.frame(height: listHeight).scrollBounceBehavior(.basedOnSize)
-            }
+            MovieDisclosureList { reader in rows(reader) }
             HStack { Spacer(); Button(tr("close")) { dismiss() }.keyboardShortcut(.cancelAction) }
         }.padding(22).frame(width: 740).background(FilmDesk.paper).tint(FilmDesk.accent)
     }
 
-    private func rows(_ reader: ScrollViewProxy) -> some View {
+    @ViewBuilder private func rows(_ reader: ScrollViewProxy) -> some View {
         let results = store.operationResults
         let issues = store.operationCleanupIssues
         let warnings = batchWarnings
-        return LazyVStack(alignment: .leading, spacing: 8) {
-            ForEach(results.indices, id: \.self) { index in
-                let result = MovieResult(results[index])
-                MovieResultRow(result: result, job: store.jobWithID(result.jobID)) {
-                    reader.scrollTo(result.jobID, anchor: .top)
-                }.id(result.jobID)
+        ForEach(results.indices, id: \.self) { index in
+            let result = MovieResult(results[index])
+            MovieResultRow(result: result, reader: reader).id(result.jobID)
+        }
+        ForEach(warnings.indices, id: \.self) { index in
+            Label(warnings[index], systemImage: "exclamationmark.triangle")
+                .font(.callout).foregroundStyle(FilmDesk.amber).textSelection(.enabled)
+        }
+        ForEach(issues.indices, id: \.self) { index in
+            let issue = issues[index]
+            VStack(alignment: .leading, spacing: 6) {
+                Label(tr("outcome.cleanupRequired"), systemImage: "exclamationmark.triangle").font(.callout)
+                Text(issue["path"].stringValue).font(.caption).textSelection(.enabled)
+                Text(issue["message"].stringValue).font(.caption).textSelection(.enabled)
             }
-            ForEach(warnings.indices, id: \.self) { index in
-                Label(warnings[index], systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(FilmDesk.amber).textSelection(.enabled)
-            }
-            ForEach(issues.indices, id: \.self) { index in
-                let issue = issues[index]
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(tr("outcome.cleanupRequired"), systemImage: "exclamationmark.triangle").font(.callout)
-                    Text(issue["path"].stringValue).font(.caption).textSelection(.enabled)
-                    Text(issue["message"].stringValue).font(.caption).textSelection(.enabled)
-                }
-            }
-            if results.isEmpty && issues.isEmpty && warnings.isEmpty, let message = store.resultMessage {
-                Text(message).foregroundStyle(.secondary).textSelection(.enabled)
-            }
-        }.padding(3)
+        }
+        if results.isEmpty && issues.isEmpty && warnings.isEmpty, let message = store.resultMessage {
+            Text(message).foregroundStyle(.secondary).textSelection(.enabled)
+        }
     }
 
     // The Worker also returns per-source failures in the batch summary.
@@ -200,57 +189,18 @@ struct MovieResult {
 private struct MovieResultRow: View {
     @EnvironmentObject var store: WorkspaceStore
     let result: MovieResult
-    let job: MovieJobSnapshot?
-    let revealDetails: () -> Void
-    @ViewState private var expanded = false
-    @ViewState private var hovered = false
+    let reader: ScrollViewProxy
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if result.hasDetails {
-                Button { expanded.toggle() } label: { summary }
-                    .buttonStyle(.plain).accessibilityValue(tr(expanded ? "expanded" : "collapsed"))
-                    .background(hovered ? FilmDesk.accent.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 10))
-                    .onHover { hovered = $0 }
-                    .onChange(of: expanded) { _, isOpen in if isOpen { revealDetails() } }
-            } else {
-                summary
-            }
-            if expanded {
-                Divider()
-                details
-            }
-        }
-        .background(FilmDesk.surface, in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(FilmDesk.line).allowsHitTesting(false) }
-    }
-
-    private var summary: some View {
-        let id = job?.metadata["id"].stringValue ?? ""
-        let title = job.map { store.displayTitle(for: $0) } ?? store.jobLabel(result.jobID)
-        return HStack(spacing: 10) {
-            Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                .font(.caption.weight(.bold)).frame(width: 12).foregroundStyle(.secondary)
-                .opacity(result.hasDetails ? 1 : 0).accessibilityHidden(true)
-            if !id.isEmpty {
-                Text(id).font(.system(.callout, design: .monospaced).weight(.semibold)).lineLimit(1)
-                    .foregroundStyle(FilmDesk.accent).padding(.horizontal, 7).padding(.vertical, 4)
-                    .background(FilmDesk.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 5))
-                    .layoutPriority(1)
-            }
-            if id != title {
-                Text(title).font(.headline).lineLimit(expanded ? nil : 1)
-                    .multilineTextAlignment(.leading).help(title)
-            }
-            Spacer(minLength: 0)
+        MovieDisclosureRow(jobID: result.jobID, reader: reader, hasDetails: result.hasDetails) {
             if !result.outputs.isEmpty {
                 Text(String(format: tr("resultFileCount"), result.outputs.count))
                     .font(.callout.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
             }
             status.fixedSize()
+        } details: {
+            details
         }
-        .padding(.horizontal, 14).padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }
 
     private var status: some View {
