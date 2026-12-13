@@ -23,6 +23,32 @@ import NativeBridgeKit
     }
 }
 
+// A finish notification can arrive while operations.get is still returning
+// an earlier "running" snapshot. Keep one wake-up for this waiter's lifetime,
+// never the result payload or a completed operation ID.
+@MainActor final class OperationPollDelay {
+    private var timer: Task<Void, Error>?
+    private var interrupted = false
+    var isWaiting: Bool { timer != nil }
+
+    func wake() {
+        interrupted = true
+        timer?.cancel()
+    }
+
+    func pause(for fallback: Duration) async throws {
+        try Task.checkCancellation()
+        defer { interrupted = false; timer = nil }
+        guard !interrupted else { return }
+        let delay = Task { try await Task.sleep(for: fallback) }
+        timer = delay
+        await withTaskCancellationHandler {
+            _ = try? await delay.value
+        } onCancel: { delay.cancel() }
+        try Task.checkCancellation()
+    }
+}
+
 @MainActor final class WorkspaceStore: ObservableObject {
     weak var workspaceWindow: NSWindow?
     @Published private(set) var workspaceSheetPresented = false
@@ -130,7 +156,7 @@ import NativeBridgeKit
             }
         }
     }
-    private var pollDelays: [String: Task<Void, Error>] = [:]
+    private var pollDelays: [String: OperationPollDelay] = [:]
     @Published var errorMessage: String?
     @Published var errorDetails = ""
     @Published var recoveryWarnings: [String] = []
@@ -665,7 +691,7 @@ import NativeBridgeKit
                 engineExitCode = params["exitCode"].intValue
             }
             operationProgress.removeAll()
-            for delay in pollDelays.values { delay.cancel() }
+            for delay in pollDelays.values { delay.wake() }
             transferMeter.update()
             statusUnconfirmed = statusUnconfirmed || startupCompleted || working || operationID != nil
             ready = false; working = false; preview = nil
@@ -677,17 +703,8 @@ import NativeBridgeKit
         if method == "operation.finished" {
             // Wake only this operation. The next operations.get remains the
             // authority for every result, even if an event is late or lost.
-            pollDelays[id]?.cancel()
+            pollDelays[id]?.wake()
         } else if id == operationID { applyOperationProgress(progress) }
-    }
-    private func pauseUntilNextPoll(_ id: String, fallback: Duration) async throws {
-        let delay = Task { try await Task.sleep(for: fallback) }
-        pollDelays[id] = delay
-        defer { pollDelays.removeValue(forKey: id) }
-        await withTaskCancellationHandler {
-            _ = try? await delay.value
-        } onCancel: { delay.cancel() }
-        try Task.checkCancellation()
     }
     private func applyOperationProgress(_ event: JSONValue) {
         let nextPhase = event["phase"].stringValue.lowercased()
@@ -1406,7 +1423,9 @@ import NativeBridgeKit
         let id = response["operationId"].stringValue
         guard !id.isEmpty else { throw RPCFailure(code: -32603, message: "Engine did not return an operation identifier.") }
         operationID = id
-        defer { operationProgress.remove(id) }
+        let delay = OperationPollDelay()
+        pollDelays[id] = delay
+        defer { pollDelays.removeValue(forKey: id); operationProgress.remove(id) }
         if let event = operationProgress.progress(for: id) { applyOperationProgress(event) }
         while true {
             let status: JSONValue
@@ -1425,7 +1444,7 @@ import NativeBridgeKit
                 let error = status["error"]
                 throw RPCFailure(code: error["code"].intValue, message: error["message"].stringValue.isEmpty ? tr("operationFailed") : error["message"].stringValue, data: error["data"])
             case "canceled": throw RPCFailure(code: -32800, message: tr("operationCanceled"), data: .object(["reason": .string("CANCELED")]))
-            default: try await pauseUntilNextPoll(id, fallback: .milliseconds(180))
+            default: try await delay.pause(for: .milliseconds(180))
             }
         }
     }
@@ -1879,13 +1898,16 @@ import NativeBridgeKit
                 request.operationID = operation.isEmpty ? nil : operation
                 var response = accepted
                 if !operation.isEmpty {
+                    let delay = OperationPollDelay()
+                    pollDelays[operation] = delay
+                    defer { pollDelays.removeValue(forKey: operation) }
                     while true {
                         try Task.checkCancellation()
                         let state = try await worker.request("operations.get", params: .object(["operationId": .string(operation)]))
                         if state["status"].stringValue == "completed" { response = state["result"]; break }
                         if state["status"].stringValue == "canceled" { throw CancellationError() }
                         if state["status"].stringValue == "failed" { throw RPCFailure(code: state["error"]["code"].intValue, message: state["error"]["message"].stringValue, data: state["error"]["data"]) }
-                        try await pauseUntilNextPoll(operation, fallback: .milliseconds(100))
+                        try await delay.pause(for: .milliseconds(100))
                     }
                 }
                 let url = URL(fileURLWithPath: response["path"].stringValue).resolvingSymlinksInPath().standardizedFileURL

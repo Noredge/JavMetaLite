@@ -399,6 +399,31 @@ import WorkerKit
         #expect(store.selectedOutputCount == 1 && store.canPreviewActionTargets && store.canReviewParts)
     }
 
+    @Test func finishDuringStatusReadWakesExactlyOnePollAndCancellationStillPropagates() async throws {
+        let delay = OperationPollDelay()
+        // Two notifications before the first pause coalesce. The next read
+        // still needs a fresh notification or the fallback timer.
+        delay.wake()
+        delay.wake()
+        var polls = 0
+        let task = Task { @MainActor in
+            for _ in 0..<3 {
+                try await delay.pause(for: .seconds(30))
+                polls += 1
+            }
+        }
+        defer { task.cancel() }
+        for _ in 0..<200 where !delay.isWaiting { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(polls == 1 && delay.isWaiting)
+        delay.wake()
+        for _ in 0..<200 where polls < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(polls == 2 && delay.isWaiting)
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(!delay.isWaiting && polls == 2)
+        try await delay.pause(for: .zero)
+    }
+
     @Test func transferProgressUsesOnlyTheActivePhaseAndDoesNotRefreshTheWholeWindow() {
         let store = WorkspaceStore(defaults: preferences.defaults)
         func progress(_ id: String, _ sequence: Int, _ phase: String, _ done: Double, _ total: Double) {
