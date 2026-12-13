@@ -196,8 +196,8 @@ struct MovieDisclosureList<Rows: View>: View {
 }
 
 struct MovieDisclosureRow<Accessory: View, Details: View>: View {
-    @EnvironmentObject var store: WorkspaceStore
     let jobID: String
+    let heading: MovieHeading
     let reader: ScrollViewProxy
     var hasDetails = true
     @ViewBuilder let accessory: () -> Accessory
@@ -226,9 +226,8 @@ struct MovieDisclosureRow<Accessory: View, Details: View>: View {
     }
 
     private var summary: some View {
-        let job = store.jobWithID(jobID)
-        let id = job?.metadata["id"].stringValue ?? ""
-        let title = job.map { store.displayTitle(for: $0) } ?? store.jobLabel(jobID)
+        let id = heading.id
+        let title = heading.title
         return HStack(spacing: 10) {
             Image(systemName: expanded ? "chevron.down" : "chevron.right")
                 .font(.caption.weight(.bold)).frame(width: 12).foregroundStyle(.secondary)

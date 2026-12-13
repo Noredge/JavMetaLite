@@ -49,6 +49,11 @@ import NativeBridgeKit
     }
 }
 
+struct MovieHeading: Equatable {
+    let id: String
+    let title: String
+}
+
 @MainActor final class WorkspaceStore: ObservableObject {
     weak var workspaceWindow: NSWindow?
     @Published private(set) var workspaceSheetPresented = false
@@ -113,7 +118,17 @@ import NativeBridgeKit
     @Published var targetMode = "VideoDirectory" { didSet { saveConfigurationChanged(targetMode != oldValue) } }
     @Published var renameVideo = false { didSet { saveConfigurationChanged(renameVideo != oldValue) } }
     @Published var customRootDirectory = "" { didSet { saveConfigurationChanged(customRootDirectory != oldValue) } }
-    @Published var operationResults: [JSONValue] = []
+    // Reopening a receipt must not relabel its files with a later draft.
+    // Retain only the identifying text, never the full job or its artwork.
+    private(set) var resultHeadings: [String: MovieHeading] = [:]
+    @Published private(set) var operationResults: [JSONValue] = [] {
+        didSet {
+            resultHeadings = operationResults.reduce(into: [:]) { headings, row in
+                let key = row["jobId"].stringValue
+                headings[key] = reviewedHeading(key)
+            }
+        }
+    }
     @Published var operationWarnings: [String] = []
     @Published var operationCleanupIssues: [JSONValue] = []
     @Published var showingResults = false
@@ -248,7 +263,6 @@ import NativeBridgeKit
     private var imageRequests: [UUID: ArtworkRequest] = [:]
     private var artworkRequestOwners: [String: UUID] = [:]
     private var textSessions: [String: NativeTextSession] = [:]
-    private var jobLabels: [String: String] = [:]
     private let defaults: UserDefaults
     private var restoringPreferences = true
     static let workspacePreferencesKey = "workspacePreferences.v1"
@@ -761,7 +775,6 @@ import NativeBridgeKit
         }
         let retainedDrafts = drafts.filter { available.contains($0.key) }
         if drafts != retainedDrafts { drafts = retainedDrafts }
-        jobLabels = jobLabels.filter { available.contains($0.key) }
         let retainedSources = artworkSourceByJob.filter { available.contains($0.key) }
         if artworkSourceByJob != retainedSources { artworkSourceByJob = retainedSources }
     }
@@ -882,7 +895,10 @@ import NativeBridgeKit
         pendingPartsPreviewIDs = nil
         makePreview(orderedJobIDs: ids, confirmedParts: true)
     }
-    func jobLabel(_ jobID: String) -> String { jobLabels[jobID] ?? tr("unknownID") }
+    func jobLabel(_ jobID: String) -> String {
+        guard let job = jobWithID(jobID) else { return tr("unknownID") }
+        return [job.metadata["id"].stringValue, job.metadata["title"].stringValue].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
     func update(_ snapshot: JSONValue) {
         let job = MovieJobSnapshot(snapshot)
         let index = position(of: job.jobID)
@@ -904,7 +920,6 @@ import NativeBridgeKit
             invalidateArtworkCache(jobID: job.jobID, retaining: retained, previous: previous)
         }
         reconcileArtworkSource(job)
-        jobLabels[job.jobID] = [job.metadata["id"].stringValue, job.metadata["title"].stringValue].filter { !$0.isEmpty }.joined(separator: " · ")
     }
     private func invalidateArtworkCache(jobID: String, retaining keys: Set<String> = [], previous indexedPrevious: MovieJobSnapshot? = nil) {
         var retainedRequests = Set<String>()
@@ -933,12 +948,20 @@ import NativeBridgeKit
     func value(_ field: String, job: MovieJobSnapshot) -> String { drafts[job.jobID]?[field] ?? job.metadata[field].stringValue }
 
     func displayTitle(for job: MovieJobSnapshot) -> String {
-        let title = value("title", job: job)
+        displayTitle(for: job, id: value("id", job: job), title: value("title", job: job))
+    }
+
+    func reviewedHeading(_ jobID: String) -> MovieHeading {
+        guard let job = jobWithID(jobID) else { return MovieHeading(id: "", title: tr("unknownID")) }
+        let id = job.metadata["id"].stringValue
+        return MovieHeading(id: id, title: displayTitle(for: job, id: id, title: job.metadata["title"].stringValue))
+    }
+
+    private func displayTitle(for job: MovieJobSnapshot, id: String, title: String) -> String {
         if title.isEmpty {
             return job.videoPaths.first.map { URL(fileURLWithPath: $0, isDirectory: false).deletingPathExtension().lastPathComponent } ?? tr("untitledMovie")
         }
         // Both workbench views already show the ID above the Jellyfin title.
-        let id = value("id", job: job)
         guard !id.isEmpty, let prefix = title.range(of: id + " · ", options: [.anchored, .caseInsensitive]) else { return title }
         let name = title[prefix.upperBound...].trimmingCharacters(in: .whitespaces)
         return name.isEmpty ? title : name
@@ -1218,15 +1241,20 @@ import NativeBridgeKit
         let result = try await self.worker.request(retry ? "jobs.retryFailedSources" : "jobs.search", params: .object(request))
         let completed = try await self.waitOperation(result)
         self.operationWarnings = completed["warnings"].arrayValue.map(\.stringValue)
-        self.operationResults = completed["jobResults"].arrayValue
-        self.operationHadProblems = self.operationResults.contains { $0["status"].stringValue != "Completed" } || !self.operationWarnings.isEmpty || ["partialFailure", "canceled"].contains(completed["outcome"].stringValue)
+        let results = completed["jobResults"].arrayValue
+        self.operationHadProblems = results.contains { $0["status"].stringValue != "Completed" } || !self.operationWarnings.isEmpty || ["partialFailure", "canceled"].contains(completed["outcome"].stringValue)
         self.resultSummary = LocalizedStatusMessage(self.operationHadProblems ? "queryPartial" : "queryFinished")
         if !self.operationWarnings.isEmpty { self.errorMessage = tr("queryPartial"); self.errorDetails = self.operationWarnings.joined(separator: "\n") }
-        if showResults && !self.operationResults.isEmpty { self.showingResults = true }
+        // Use the titles returned by the search. Keep the receipt even if the
+        // follow-up snapshot fails and only the previous titles are available.
+        defer {
+            self.operationResults = results
+            if showResults && !results.isEmpty { self.showingResults = true }
+        }
         try await self.refresh()
-        if self.operationResults.contains(where: { $0["status"].stringValue == "Completed" }) {
+        if results.contains(where: { $0["status"].stringValue == "Completed" }) {
             self.detailTab = "metadata"
-            for row in self.operationResults where row["status"].stringValue == "Completed" {
+            for row in results where row["status"].stringValue == "Completed" {
                 self.artworkSourceByJob.removeValue(forKey: row["jobId"].stringValue)
             }
         }
@@ -1610,7 +1638,6 @@ import NativeBridgeKit
                 jobs.removeAll { removed.contains($0.jobID) }
                 drafts = drafts.filter { !removed.contains($0.key) }
                 textSessions = textSessions.filter { !removed.contains($0.value.jobID) }
-                jobLabels = jobLabels.filter { !removed.contains($0.key) }
                 artworkSourceByJob = artworkSourceByJob.filter { !removed.contains($0.key) }
                 navigationSelection = []; selectedID = nil; checkedJobIDs.subtract(removed)
                 preview = nil; previewStale = false; confirmedSavePlanID = nil

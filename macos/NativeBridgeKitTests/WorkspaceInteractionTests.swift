@@ -12,6 +12,31 @@ import WorkerKit
 
 @Suite(.serialized) @MainActor struct WorkspaceInteractionTests {
     private let preferences = TestPreferenceDomain()
+    @Test func receiptKeepsTheReviewedMovieWhenTheEditorChanges() throws {
+        let store = WorkspaceStore(defaults: preferences.defaults)
+        store.update(.object(["jobId": .string("a"), "metadata": .object([
+            "id": .string("TIDE-001"), "title": .string("TIDE-001 · North of the Tide")
+        ])]))
+        let job = try #require(store.jobWithID("a"))
+        let heading = MovieHeading(id: "TIDE-001", title: "North of the Tide")
+        store.edit("title", value: "Unsent edit", job: job)
+        #expect(store.displayTitle(for: job) == "Unsent edit")
+        #expect(store.reviewedHeading("a") == heading)
+        let receipt = JSONValue.object(["jobResults": .array([.object([
+            "jobId": .string("a"), "status": .string("Completed")
+        ])])])
+        store.applySaveOutcome(receipt)
+        store.edit("title", value: "Another edit", job: job)
+        store.update(.object(["jobId": .string("a"), "metadata": .object([
+            "id": .string("TIDE-002"), "title": .string("Another movie")
+        ])]))
+        #expect(store.resultHeadings["a"] == heading)
+        store.applySaveOutcome(receipt)
+        #expect(store.resultHeadings["a"] == MovieHeading(id: "TIDE-002", title: "Another movie"))
+        store.applySaveOutcome(.object([:]))
+        #expect(store.resultHeadings.isEmpty)
+    }
+
     @Test func movieResultsKeepFinderPathsAndGroupOnlyConsecutiveFilesInTheSameFolder() {
         let folder = "/tmp/合成 e\u{301} 100%/TIDE-001/"
         let stills = folder + "extrafanart/"

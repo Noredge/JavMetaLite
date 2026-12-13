@@ -5998,7 +5998,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved %d movies."
+            "value": "Movies saved · %d"
           }
         },
         "zh-Hans": {
@@ -12326,7 +12326,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d checked movies"
+            "value": "Checked · %d"
           }
         },
         "zh-Hans": {
@@ -15210,7 +15210,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d stills selected"
+            "value": "Selected stills · %d"
           }
         },
         "zh-Hans": {
@@ -15462,7 +15462,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d checked movies hidden by filters"
+            "value": "Checked movies hidden by filters · %d"
           }
         },
         "zh-Hans": {
@@ -15546,7 +15546,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d outputs selected"
+            "value": "Selected outputs · %d"
           }
         },
         "zh-Hans": {

@@ -42,7 +42,7 @@ struct SaveReviewView: View {
             }
             MovieDisclosureList(maxHeight: 332) { reader in
                 ForEach(preview.jobs) { group in
-                    MovieDisclosureRow(jobID: group.jobID, reader: reader) {
+                    MovieDisclosureRow(jobID: group.jobID, heading: store.reviewedHeading(group.jobID), reader: reader) {
                         movieSummary(group)
                     } details: {
                         movieDetails(group)

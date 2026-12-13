@@ -148,8 +148,8 @@ struct BatchResultView: View {
         for row in store.operationResults {
             let result = MovieResult(row)
             shown.formUnion(result.warnings)
-            if !result.error.isEmpty, let job = store.jobWithID(result.jobID) {
-                shown.insert(job.metadata["id"].stringValue + ": " + result.error)
+            if !result.error.isEmpty, let heading = store.resultHeadings[result.jobID] {
+                shown.insert(heading.id + ": " + result.error)
             }
         }
         return store.operationWarnings.filter { !shown.contains($0) }
@@ -192,7 +192,8 @@ private struct MovieResultRow: View {
     let reader: ScrollViewProxy
 
     var body: some View {
-        MovieDisclosureRow(jobID: result.jobID, reader: reader, hasDetails: result.hasDetails) {
+        MovieDisclosureRow(jobID: result.jobID, heading: store.resultHeadings[result.jobID] ?? store.reviewedHeading(result.jobID),
+                           reader: reader, hasDetails: result.hasDetails) {
             if !result.outputs.isEmpty {
                 Text(String(format: tr("resultFileCount"), result.outputs.count))
                     .font(.callout.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
