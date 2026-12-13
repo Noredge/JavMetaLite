@@ -1,8 +1,8 @@
 # JavMetaLite for macOS
 
-A native editor for reviewing movie metadata and artwork, editing local NFO files and organizing media. Version **1.2.0** targets Apple Silicon and requires macOS 15 or later. Windows has its own release and download.
+A native editor for reviewing movie metadata and artwork, editing local NFO files and organizing media. Version **1.2.0** targets Apple Silicon and requires macOS 15 or later. The .NET runtime is included. This build is ad-hoc signed and has not been notarized. Intel Macs are untested.
 
-## Run
+## First launch
 
 Download the [macOS 1.2.0 ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) and its [SHA-256 checksum](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip.sha256). In the directory containing both files, run
 
@@ -10,30 +10,29 @@ Download the [macOS 1.2.0 ZIP](https://github.com/Noredge/JavMetaLite/releases/d
 shasum -a 256 -c JavMetaLite-macOS-arm64-Release-adhoc.zip.sha256
 ```
 
-After the check reports `OK`, extract the ZIP and open `JavMetaLite.app`. The app includes its .NET runtime. This Apple Silicon build is ad-hoc signed and has not been notarized. See [First launch](#first-launch) if macOS requests approval. Intel Macs are untested.
-
-![Movie queue, local artwork, metadata and save settings](../docs/images/macos-1.2.0-workspace.en.png)<br>
-<sub>macOS 1.2.0</sub>
-
-[1.2.0 screenshots](../docs/SCREENSHOTS.md#macos-120) · [Previous 1.1.0 screenshots](../docs/SCREENSHOTS.md#macos-110)
-
-## First launch
-
-1. Download the ZIP from the project's GitHub Release, extract the complete app and move `JavMetaLite.app` to Applications. Keep its internal Contents folder intact.
+1. After the check reports `OK`, extract the ZIP and move `JavMetaLite.app` to Applications. Keep the app bundle intact.
 2. Try opening the app. If macOS blocks this trusted download because the developer cannot be verified or Apple cannot check it, use **System Settings → Privacy & Security → Open Anyway**, then confirm Open for JavMetaLite. This is an exception for this app. Follow [Apple's instructions](https://support.apple.com/en-us/102445); do not use the procedure for damaged-app or malware alerts.
 3. When macOS asks for access to a folder you selected, allow access if you intend to work there. Folder privacy permission is separate from Gatekeeper approval. Start with disposable media and review the save preview before confirming changes.
 
-Package integrity, Developer ID, notarization, system assessment and successful manual launch are recorded separately. Installation instructions are also bundled in `JavMetaLite.app/Contents/Resources/READ-ME.md` ([source](../docs/macos/PACKAGE.md)).
+The [installation guide](../docs/macos/PACKAGE.md) is also bundled in `JavMetaLite.app/Contents/Resources/READ-ME.md`.
 
 ## Review a movie
 
-Dropping a movie reads its ID, local NFO and images. Choose a **Query source** and click **Search Metadata** (Command-R) to fetch online results. A folder or multipart scan opens a local selection sheet. **Look Up ID** (Command-K) lets you enter a number, choose a source and click **Search Metadata** without a file. Use **Link Movie** to attach the reviewed result before saving.
+![Movie queue, local artwork, metadata and save settings](../docs/images/macos-1.2.0-workspace.en.png)
 
-### Working in 1.2.0
+[More screenshots](../docs/SCREENSHOTS.md#macos-120)
 
-Use the globe beside **Search Metadata** to pick a provider. The **Result source** menu by the movie ID switches between available metadata sources, preserving manual fields and selected images. Click a field or **Edit details** to edit and compare candidates. **Done** applies the edits to the review.
+Dropping a movie reads its ID, local NFO and images. Choose a provider using the globe and click **Search Metadata** (Command-R) to fetch online results. A folder or multipart scan opens a local selection sheet. **Look Up ID** (Command-K) lets you enter a number, choose a source and click **Search Metadata** without a file. Use **Link Movie** to attach the reviewed result before saving.
+
+The **Result source** menu by the movie ID switches between available metadata sources, preserving manual fields and selected images. Click a field or **Edit details** to edit and compare candidates. **Done** applies the edits to the review.
 
 Click a local still or the expand icon under the cover to inspect it. **Choose images** opens the cover and still selection sheet. Applying selections changes the review. To write them, choose the desired outputs in **Save Settings** using the right sidebar button or Command-Option-I, then review the disk changes.
+
+Manual web import captures the page you select and closes after a successful import. Website verification takes place in the app’s WebKit session.
+
+To remove a local image, select it in **Choose images**, open the **•••** menu and choose **Move local image to Trash…**. Check the listed paths before confirming. This action is separate from saving metadata.
+
+### Batch review and saving
 
 In **Batch edit**, the checked movies stay checked when filtered out. **Check visible only** replaces the checked set with the current matches. The batch footer displays the target counts. Opening one movie returns to single-movie commands and preserves the checks for your next batch.
 
@@ -43,9 +42,7 @@ During a move, progress refers to the current copy or verification stage. The fi
 
 In **Operation Results**, click a movie to see provider attempts, warnings or output files. Click a filename to reveal it in Finder. **View Results** reopens the most recent report with the rows collapsed.
 
-Manual web import captures the page you select and closes after a successful import. Website verification takes place in the app’s WebKit session.
-
-To remove a local image in 1.2.0, select it in **Choose images**, open the **•••** menu and choose **Move local image to Trash…**. Check the listed paths before confirming. This action is separate from saving metadata.
+### Recovery
 
 If the engine process exits, the recovery screen retains the last review and unsent drafts. Export Review writes a JSON reference; quitting or closing offers export first, or a separately confirmed end without export. Canceling or failing export keeps the session open. A response timeout while the process remains alive still requires status reconciliation. Exports do not confirm disk outcomes or replay saves; reopen the app, inspect transaction recovery and reread files before reapplying edits.
 
@@ -70,7 +67,7 @@ Command-O imports, Command-F searches the queue, Command-R queries the current m
 
 The image viewer offers side arrows, Close on the left, Fit and Actual Size. Mouse wheel/pinch zoom, precise trackpad pan and Command-scroll zoom are native adapters; physical-device acceptance remains separate from API tests. Cached-source selection does not start a new query, and late image results cannot replace another review.
 
-[1.2.0 changes](../CHANGELOG.md#macos-120) · [1.2.0 release notes](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) · [Verified scope](../docs/macos/STATUS.md) · [Testing](../docs/macos/TESTING.md) · [Architecture](../docs/macos/ARCHITECTURE.md) · [Protocol](../docs/macos/PROTOCOL.md) · [Safety](../docs/macos/SAFETY-MATRIX.md) · [Releasing](../docs/macos/RELEASING.md)
+[Release notes](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) · [Verified scope](../docs/macos/STATUS.md) · [Testing](../docs/macos/TESTING.md) · [Architecture](../docs/macos/ARCHITECTURE.md) · [Protocol](../docs/macos/PROTOCOL.md) · [Safety](../docs/macos/SAFETY-MATRIX.md) · [Releasing](../docs/macos/RELEASING.md)
 
 [MIT license](../LICENSE) · [Third-party notices](../THIRD_PARTY_NOTICES.md).
 

@@ -1,6 +1,10 @@
 # Historical records
 
-The version notes below document the behavior of older Windows releases. See the [changelog](../../CHANGELOG.md) for newer versions.
+For current builds, see the [changelog](../../CHANGELOG.md) and [screenshots](../SCREENSHOTS.md).
+
+## macOS screenshots
+
+[macOS 1.1.0 workbench and image picker](https://github.com/Noredge/JavMetaLite/blob/9f96866243814daa60ec9d325cbcadffe54c6320/docs/SCREENSHOTS.md#macos-110)
 
 ## Windows release notes
 

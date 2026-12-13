@@ -14,11 +14,9 @@ JavMetaLite は Windows と macOS で使える動画整理アプリです。作�
 | プラットフォーム | 動作環境 | ダウンロード |
 | --- | --- | --- |
 | Windows **1.4.0** | Windows 10/11 x64 | [ポータブル ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.0/JavMetaLite-v1.4.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.0) |
-| macOS **1.2.0** | Apple Silicon · macOS 15 以降 | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [SHA-256](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip.sha256) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) |
+| macOS **1.2.0** | Apple Silicon · macOS 15 以降 | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) |
 
-Mac 版の ZIP とチェックサムを同じフォルダに保存し、そこで `shasum -a 256 -c JavMetaLite-macOS-arm64-Release-adhoc.zip.sha256` を実行してください。
-
-Windows の内蔵ブラウザーには WebView2 が必要です。macOS 版はアドホック署名のみで未公証です。[初回起動ガイド](macos/README.md#first-launch)をご覧ください。Intel Mac は未検証です。
+Windows 版の内蔵ブラウザーには WebView2 が必要です。Mac 版はアドホック署名済みで、Apple の公証は受けていません。[Mac 版の初回起動ガイド](macos/README.md#first-launch)
 
 ## 画面紹介
 
@@ -26,50 +24,21 @@ Windows の内蔵ブラウザーには WebView2 が必要です。macOS 版は�
 <sub>Windows 1.4.0</sub>
 
 ![macOS の作品一覧、ローカル画像と保存設定](docs/images/macos-1.2.0-workspace.ja.png)<br>
-<sub>macOS 1.2.0</sub> · [1.2.0 の変更点](CHANGELOG.md#macos-120)
-
-保存前の変更内容と操作結果を作品ごとに折りたたんで表示します。作品をクリックすると変更の詳細を確認でき、保存後はファイル名をクリックして Finder で保存先を開けます。
+<sub>macOS 1.2.0</sub>
 
 [その他のスクリーンショット](docs/SCREENSHOTS.md) · 画像とデータは合成デモです。
 
 ## 主な機能
 
-- 動画の追加やフォルダーのスキャン、CD1/CD2 のグループ化、キューでの一括確認。
-- LibreDMM（標準・推奨）、R18.dev、カスタムの複数取得元に対応。JAVLibrary は手動 Web 検索のみ。
-- ローカル NFO の編集、画像の取得元とスチル画像の選択、NFO・ポスター・fanart・任意のスチル画像（`extrafanart`）の出力。
-- 作品専用フォルダーの `movie.nfo` と画像に対応。単一動画を元のフォルダーに保存する場合は、その命名を維持します。
-- 品番を直接検索できます。動画をドロップした場合は、ローカル情報を確認してから取得元を選んで検索できます。
-- 保存前の変更プレビュー、動画の元の場所への保存または指定フォルダーへの整理。簡体字中国語・繁体字中国語・英語・日本語に対応。
+- 動画をドロップするかフォルダーをスキャンして、ローカルの情報を確認できます。CD1/CD2 のグループ化と一括処理に対応しています。
+- 品番から LibreDMM、R18.dev、カスタムの取得元を検索できます。JAVLibrary は手動の Web 検索に対応しています。
+- NFO を編集し、ポスター、ジャケット、スチル画像を選べます。作品専用フォルダーでは既存の `movie.nfo` と画像のファイル名を維持できます。
+- 変更内容を確認してから、元の場所に保存するか、指定したフォルダーに整理できます。表示言語は日本語、英語、中国語（簡体字・繁体字）です。
 
 ## ソースからビルド
 
-Git と [global.json](global.json) 指定の .NET SDK をインストールし、リポジトリをクローンしてルートで実行します。
+リポジトリをクローンし、[global.json](global.json) で指定された .NET SDK をインストールします。
 
-**Windows（PowerShell）**
-
-```powershell
-dotnet build .\windows\JavMetaLite.App\JavMetaLite.App.csproj -c Release
-.\scripts\New-ReleasePackage.ps1
-.\scripts\Test-PortablePackage.ps1
-```
-
-**macOS（macOS 15 以降の SDK を含む Xcode または Command Line Tools）**
-
-```sh
-./scripts/macos/package.sh --arch arm64 --configuration Release --sign-mode adhoc
-./scripts/macos/test.sh --arch arm64 --configuration Release
-```
-
-初回ビルド時に NuGet パッケージを復元します。出力先は Windows が `release/`、macOS が `artifacts/macos/` です。 [Windows](windows/README.md) · [macOS](macos/README.md)
-
-## リポジトリ構成
-
-| ディレクトリ | 用途 |
-| --- | --- |
-| [windows/](windows/README.md) | Windows アプリとテスト |
-| [macos/](macos/README.md) | macOS ネイティブアプリ、Worker とテスト |
-| [shared/](shared/README.md) | 共通 Core、ポータブル画像処理とテスト |
-| [docs/](docs/README.md) | 利用ガイド、技術文書と過去の記録 |
-| [scripts/](scripts/README.md) | ビルド、テスト、リリースツール |
+[Windows 版のビルド](windows/README.md#build-and-run) · [Mac 版のビルド](macos/README.md#build-and-test) · [リポジトリ構成](docs/maintainer/REPOSITORY.md)
 
 [ドキュメント](docs/README.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
