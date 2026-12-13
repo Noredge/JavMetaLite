@@ -15,6 +15,7 @@ public actor ArtworkThumbnailCache {
     public let maximumCost: Int
     private var entries: [String: (image: DecodedArtwork, access: Int)] = [:]
     private var pending: [String: Task<DecodedArtwork?, Never>] = [:]
+    private var generation = 0
     private var cost = 0
     private var clock = 0
     public init(maximumCost: Int = 128 * 1024 * 1024) { self.maximumCost = maximumCost }
@@ -24,6 +25,7 @@ public actor ArtworkThumbnailCache {
         clock += 1
         if let entry = entries[key] { entries[key] = (entry.image, clock); return entry.image }
         if let task = pending[key] { return await task.value }
+        let requestGeneration = generation
         let task = Task.detached(priority: .utility) { () -> DecodedArtwork? in
             guard maximumPixelSize > 0, let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -55,9 +57,13 @@ public actor ArtworkThumbnailCache {
         }
         pending[key] = task
         let decoded = await task.value
+        // A decoder may finish after the queue was cleared. Existing readers
+        // can finish, but cannot repopulate the LRU or retire a newer task.
+        guard generation == requestGeneration else { return decoded }
         pending.removeValue(forKey: key)
         guard let decoded else { return nil }
-        if decoded.decodedCost <= maximumCost {
+        // A single full-size viewer decode should not evict the entire shelf.
+        if maximumPixelSize <= 2048 && decoded.decodedCost <= maximumCost {
             while cost + decoded.decodedCost > maximumCost, let oldest = entries.min(by: { $0.value.access < $1.value.access }) {
                 cost -= oldest.value.image.decodedCost; entries.removeValue(forKey: oldest.key)
             }
@@ -65,7 +71,12 @@ public actor ArtworkThumbnailCache {
         }
         return decoded
     }
-    public func removeAll() { entries.removeAll(); cost = 0 }
+    public func removeAll() {
+        generation &+= 1
+        entries.removeAll()
+        pending.removeAll()
+        cost = 0
+    }
 }
 
 public enum ArtworkDimensions {

@@ -47,14 +47,20 @@ internal sealed partial class Workspace
                         }
                     }
                     var prepared = preview.Items.Select(i => new PreparedMovieSave(i.Entry.Job, i.Plan, i.Revision, i.Plan.SaveOptions.OverwriteExisting)).ToArray();
+                    var byJob = preview.Items.Select((item, index) => (item, index))
+                        .ToDictionary(pair => pair.item.Entry.Job);
                     var result = await BatchSaveCoordinator.ExecuteAsync(prepared,
-                        (item, token) => ExecuteTransactionAsync(preview, preview.Items.Single(i => ReferenceEquals(i.Entry.Job, item.Job)), op, token),
+                        (item, token) =>
+                        {
+                            var (current, index) = byJob[item.Job];
+                            return ExecuteTransactionAsync(preview, current, index, op, token);
+                        },
                         op.Cancellation.Token,
                         item =>
                         {
                             lock (_gate)
                             {
-                                var current = preview.Items.Single(i => ReferenceEquals(i.Entry.Job, item.Item.Job));
+                                var current = byJob[item.Item.Job].item;
                                 if (item.Status == BatchSaveItemStatus.Completed)
                                 {
                                     if (current.Plan.SaveOptions.WriteNfo) current.Entry.SavedRevision = current.Entry.Job.ReviewRevision;
@@ -72,7 +78,7 @@ internal sealed partial class Workspace
                     {
                         var rows = result.Items.Select(item =>
                         {
-                            var current = preview.Items.Single(i => ReferenceEquals(i.Entry.Job, item.Item.Job));
+                            var current = byJob[item.Item.Job].item;
                             return new SaveItemReport(current.Entry.Id, current.SourceEntries.Select(e => e.Id).ToArray(), item.Status.ToString(),
                                 item.SaveResult is null ? [] : ResultOutputs(item.SaveResult, current.Plan), item.Error is null ? null : RpcError.From(item.Error).Wire);
                         }).ToArray();
@@ -88,7 +94,7 @@ internal sealed partial class Workspace
         }
     }
 
-    private async Task<OrganizedSaveResult> ExecuteTransactionAsync(Preview preview, PreviewItem item, Operation op, CancellationToken token)
+    private async Task<OrganizedSaveResult> ExecuteTransactionAsync(Preview preview, PreviewItem item, int index, Operation op, CancellationToken token)
     {
         var entry = item.Entry;
         var journal = new Journal(op.Id + "-" + entry.Id, preview.Id, item.Plan.VideoTransfers.Select(t => t.SourcePath).ToArray(), item.Plan.Changes.ToArray())
@@ -130,7 +136,7 @@ internal sealed partial class Workspace
                 }
                 // Byte counts are sent to the UI, but aren't part of the durable journal.
                 if (changed) WriteJournal(journalPath, journal);
-                Progress(op, phase, new { jobId = entry.Id, currentIndex = Array.IndexOf(preview.Items, item) + 1,
+                Progress(op, phase, new { jobId = entry.Id, currentIndex = index + 1,
                     totalJobs = preview.Items.Length, completedBytes = stage.BytesProcessed, totalBytes = stage.TotalBytes });
             });
             committedResult = await service.ExecuteAsync(item.Plan, entry.Job.Metadata, item.Plan.SaveOptions.OverwriteExisting, token, progress);

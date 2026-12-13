@@ -16,6 +16,8 @@ Review movie details and artwork side by side, then save Jellyfin-compatible NFO
 | Windows **1.4.0** | Windows 10/11 x64 | [Portable ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.0/JavMetaLite-v1.4.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.0) |
 | macOS **1.1.0** | Apple Silicon · macOS 15+ | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.1.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) |
 
+You can [build macOS **1.2.0** from source](macos/README.md#build-and-test) before the ZIP is published. [What’s new in 1.2.0](CHANGELOG.md#macos-120)
+
 Windows uses WebView2 for its embedded browser. The macOS package is ad-hoc signed and has not been notarized. See the [first-launch guide](macos/README.md#first-launch). Intel Macs are untested.
 
 ## Screenshots
@@ -23,8 +25,10 @@ Windows uses WebView2 for its embedded browser. The macOS package is ad-hoc sign
 ![Queue, cover art and movie details in Windows 1.4.0](docs/images/windows-1.4.0-workspace.en.png)<br>
 <sub>Windows 1.4.0</sub>
 
-![macOS 1.1.0 movie review and save settings](docs/images/macos-1.1.0-workspace.en.png)<br>
-<sub>macOS 1.1.0</sub>
+![Movie queue, local artwork and save settings in the macOS workbench](docs/images/macos-1.2.0-workspace.en.png)<br>
+<sub>macOS 1.2.0</sub>
+
+Save previews and results start with one collapsed row per movie. Open a row to check file changes or reveal a saved file in Finder.
 
 [More screenshots](docs/SCREENSHOTS.md) · Synthetic demo data.
 

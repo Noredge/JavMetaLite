@@ -863,6 +863,11 @@ for line in sys.stdin:
         _ = await evicting.image(url: cover, maximumPixelSize: 5)
         _ = await evicting.image(url: poster, maximumPixelSize: 5)
         #expect(await evicting.retainedCost == second.decodedCost)
+        let viewer = await evicting.image(url: cover, maximumPixelSize: 8192)
+        #expect(viewer != nil)
+        #expect(await evicting.retainedCost == second.decodedCost)
+        await evicting.removeAll()
+        #expect(await evicting.retainedCost == 0)
         #expect(await ArtworkDimensions.read(url: cover) == CGSize(width: 5, height: 2))
     }
 

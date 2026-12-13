@@ -19,7 +19,7 @@
 "removeFromQueue" = "キューから取り除く…";
 "working" = "処理中…";
 "cancel" = "キャンセル";
-"localFirst" = "ローカルファイル · 保存プランの検証";
+"localFirst" = "まずローカルデータを読み込みます。オンライン検索は手動で開始できます。";
 "dirtyCount" = "未保存 %d 作品";
 "output" = "出力";
 "nfoOutput" = "NFO を作成";
@@ -94,7 +94,7 @@
 "confirmSave" = "確認して保存";
 "saveDefaults" = "保存のデフォルト設定";
 "privacy" = "プライバシーと機能";
-"privacyMessage" = "テレメトリはありません。品番検索時、または品番を認識しローカル NFO がない動画の追加時に、選択した取得元に接続します。キューと下書きは現在のセッション内に保持されます。";
+"privacyMessage" = "読み込みはローカルのみです。検索、ウェブ閲覧、オンライン画像の取得時は各サイトに接続します。キューと下書きは終了時に消去されます。利用状況は送信しません。";
 "savePreferences" = "保存設定";
 "preservedField" = "既存の NFO 規則で保持されます。直接編集はできません。";
 "field.id" = "品番";
@@ -184,7 +184,8 @@
 "checkSelected" = "選択した作品にチェック";
 "uncheckSelected" = "選択した作品のチェックを外す";
 "operationResults" = "処理結果";
-"batchIndependentCommits" = "処理結果を項目ごとに確認できます。検索では自動保存せず、ディスクへの変更には保存プランの検証が必要です。";
+"resultFileCount" = "%d ファイル";
+"result.partial" = "一部完了";
 "result.completed" = "完了";
 "result.failed" = "失敗";
 "result.canceled" = "キャンセル済み";
@@ -229,7 +230,8 @@
 "partsNoWriteYet" = "この段階ではプレビューだけを作成します。保存が成功すると、キューにはまとめた 1 作品が残ります。";
 "previewCombinedParts" = "まとめた作品をプレビュー";
 "reviewCombinedPartsCount" = "1 作品として扱う · 確認した順序で %d 分割ファイル";
-"reviewMovieCount" = "%d 作品 · 以下のすべての変更を確認してください";
+"previewEdits" = "変更 %d 件";
+"previewConflict" = "競合あり";
 "fullOutputNote" = "NFO、選択した画像、一括確認、検証付き動画整理を利用できます。保存プレビューは既定で有効です。画像をゴミ箱に移動する場合は別途確認します。";
 "removePlannedFileReason" = "確認済みの置換計画に明記されたファイルだけを削除します。";
 "artworkChangeReason" = "共通の出力規則で選択した画像を書き込みます。";
@@ -411,7 +413,7 @@
 "save" = "保存";
 "skipSavePreview" = "保存プレビューを省略";
 "skipSavePreviewHelp" = "計画の検証後、既存の NFO と画像の置換を含めて直接保存します。競合時は停止し、動画は上書きしません。";
-"saveSafeguards" = "保存前に競合とファイルの変更を確認します。";
+"saveSafeguards" = "既存の NFO と画像を置き換える場合があります。競合やファイルの変更があれば保存を中止します。";
 "previewEnabledNote" = "変更内容をプレビューしてから保存を確認します。";
 "toggleQueue" = "キューの表示を切り替え";
 "customSources" = "取得元をカスタマイズ";
@@ -445,7 +447,7 @@
 "conflict.crossJob" = "複数の作品の入力または出力パスが競合しています：%@";
 "conflict.sidecarConsent" = "この計画では既存の NFO と画像の置換が許可されていません。プレビューを再作成してください。";
 
-"reviewSaveConsent" = "保存を確定すると、一覧にある既存の NFO と画像の置換を含む変更を適用します。動画は上書きしません。";
+"reviewSaveConsent" = "保存を確定すると、折りたたんだ項目を含むすべての変更が適用されます。既存の NFO と画像は置き換えられる場合があります。動画は上書きされません。";
 
 "preferencesSavedAutomatically" = "設定は自動的に記憶され、次回起動時に復元されます。";
 "engineExited" = "メタデータエンジンが終了しました";
@@ -545,3 +547,20 @@
 "compareCover" = "現在のカバーと比較";
 "selectedStillCount" = "スチル %d 枚を選択中";
 "resultSource" = "表示中の取得元";
+"phase.verifyingsource" = "元の動画とコピーを再検証中…";
+"durationMinutes" = "%@ 分";
+"localStillsCount" = "ローカルのスチル · %d";
+"addDetailsHint" = "品番で検索するか、作品情報を手動で編集できます。";
+"visibleOnly" = "表示中の作品のみ選択";
+"hiddenChecks" = "選択済みの %d 件が非表示です";
+"filterResults" = "%d 件を表示（全 %d 件）";
+"scopeWarning" = "非表示の選択済み作品も一括操作の対象です。";
+"outputSummary" = "出力項目 · %d 件";
+"previewReplacements" = "更新・置き換え %d 件";
+"previewChangeCount" = "変更は合計 %d 件";
+"previewRemovals" = "削除 %d 件";
+"plannedNfoTitle" = "NFO タイトル";
+"emptyNfoTitle" = "（タイトルは書き込まれません）";
+"verifiedBytes" = "%@ をコピーして検証 · SHA-256";
+"selectOutput" = "出力項目を選択してください";
+"previewKept" = "変更なし %d 件";

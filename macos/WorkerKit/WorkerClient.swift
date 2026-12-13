@@ -98,7 +98,8 @@ public actor WorkerClient {
         // is replayed and a late response to the old request cannot authorize it.
         let generation = sessionGeneration
         let result = try await request("initialize", params: .object([
-            "protocolVersion": .number(1), "clientVersion": .string("1.1.0"),
+            "protocolVersion": .number(1),
+            "clientVersion": .string(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0"),
             "locale": .string(Locale.preferredLanguages.first ?? "en")
         ]))
         guard generation == sessionGeneration, process?.isRunning == true, input != nil else {

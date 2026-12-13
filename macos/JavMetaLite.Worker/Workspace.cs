@@ -8,6 +8,7 @@ namespace JavMetaLite.Worker;
 
 internal sealed partial class Workspace : IAsyncDisposable
 {
+    private static readonly string WorkerVersion = typeof(Workspace).Assembly.GetName().Version!.ToString(3);
     private readonly object _gate = new();
     private readonly RpcWriter _wire;
     private readonly Dictionary<string, Entry> _jobs = [];
@@ -75,7 +76,7 @@ internal sealed partial class Workspace : IAsyncDisposable
             if (!p.TryGetProperty("protocolVersion", out var version) || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var n) || n != 1)
             { _initialized = false; throw new RpcError(-32010, "PROTOCOL_VERSION_MISMATCH", "Client and bundled engine versions do not match."); }
             _initialized = true;
-            return new { protocolVersion = 1, workerVersion = "1.1.0", sessionId = _sessionId, cacheRoot = _cacheRoot,
+            return new { protocolVersion = 1, workerVersion = WorkerVersion, sessionId = _sessionId, cacheRoot = _cacheRoot,
                 capabilities = new { lookupById = true, readLocal = true, searchLibreDmm = true, writeNfo = true, searchR18Dev = true, writeArtwork = true, organizeVideo = true, manualBrowserImport = true, localArtworkTrash = true, batchSave = true, confirmParts = true, discoverInputs = true, selectReviewSource = true, artworkPreviewLeases = true, transactionRecovery = true },
                 discoveryLimits = new { maximumTokens = MaximumDiscoveries, maximumItems = MaximumDiscoveryItems, maximumResultBytes = MaximumDiscoveryBytes, expiresAfterSeconds = DiscoveryLifetime.TotalSeconds } };
         }
@@ -455,7 +456,12 @@ internal sealed partial class Workspace : IAsyncDisposable
     private void EnsureIdle(Entry e) { EnsureNoTrash(); if (e.Busy) throw new RpcError(-32010, "JOB_BUSY", "Wait for this job's current operation to finish."); }
     private void RequireRevision(Entry e, JsonElement p)
     { if (!p.TryGetProperty("expectedReviewRevision", out var rev) || !rev.TryGetInt64(out var value) || value != e.Job.ReviewRevision) throw new RpcError(-32010, "REVISION_CONFLICT", "The review changed. Refresh before editing.", Snapshot(e)); }
-    private void InvalidatePlans(string jobId) { foreach (var plan in _plans.Values.Where(x => x.Entries.Any(e => e.Id == jobId) && x.OperationId is null)) plan.Stale = true; }
+    private void InvalidatePlans(string jobId)
+    {
+        foreach (var plan in _plans.Values)
+            if (!plan.Stale && plan.OperationId is null && plan.Entries.Any(e => e.Id == jobId))
+                plan.Stale = true;
+    }
     private static string Text(JsonElement p, string key) => p.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : throw new RpcError(-32602, "INVALID_PARAMS", "Missing string: " + key);
     private static bool Bool(JsonElement p, string key, bool fallback) => p.TryGetProperty(key, out var value) ? value.GetBoolean() : fallback;
     private static bool SameInput(string a, string b) => string.Equals(CanonicalInput(a), CanonicalInput(b), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);

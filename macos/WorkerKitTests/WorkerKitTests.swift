@@ -188,6 +188,51 @@ struct WorkerKitTests {
     @Test func testMissingBundledEngineIsExplicitError() {
         #expect(throws: (any Error).self) { try WorkerClient.bundledExecutable(bundle: Bundle.main) }
     }
+    @Test func previewSummaryUsesEachPlanEntryOnceAndDistinguishesPreservedFiles() {
+        let changes = ["CreateFile", "UpdateFile", "KeepFile", "OverwriteFile", "ReplaceImage", "RemoveFile"]
+            .map { JSONValue.object(["operation": .string($0)]) }
+        let single = SavePreview(.object(["changes": .array(changes)]))
+        #expect(single.summary.entries == 6 && single.summary.updates == 3 && single.summary.removals == 1)
+        #expect(single.summary.edits == 5 && single.jobs.first?.summary.edits == 5)
+        #expect(!single.containsVideoTransfer)
+        #expect(single.jobs.first?.nfoTitle == nil && single.jobs.first?.verifiedCopyBytes == nil)
+        let transfer = SavePreviewJob(.object(["nfoTitle": .string("DEMO-401 · 北岸"), "verifiedCopyBytes": .number(9_901_234_567)]))
+        #expect(transfer.nfoTitle == "DEMO-401 · 北岸" && transfer.verifiedCopyBytes == 9_901_234_567)
+        // Worker includes a redundant top-level changes array for single-item batches.
+        let batch = SavePreview(.object(["changes": .array(changes), "jobs": .array([
+            .object(["jobId": .string("job-a"), "changes": .array(changes)])])]))
+        #expect(batch.summary.entries == 6 && batch.summary.updates == 3 && batch.summary.removals == 1)
+        #expect(batch.summary.edits == 5 && !batch.summary.hasConflict)
+    }
+    @Test func collapsedMovieCountsExcludeUnmovedFilesButKeepMovesRemovalsAndConflicts() {
+        func keep(_ source: String, _ target: String) -> JSONValue {
+            .object(["operation": .string("KeepFile"), "source": .string(source), "target": .string(target)])
+        }
+        let preserved = keep("/a/poster.jpg", "/a/poster.jpg")
+        let moved = keep("/a/cover.jpg", "/b/cover.jpg")
+        let missing = keep("", "/a/missing.jpg")
+        let removed = JSONValue.object(["operation": .string("RemoveFile"), "conflict": .bool(true)])
+        let plan = SavePreview(.object(["jobs": .array([
+            .object(["jobId": .string("a"), "changes": .array([preserved, missing])]),
+            .object(["jobId": .string("b"), "changes": .array([moved, removed])]),
+            .object(["jobId": .string("c"), "blockingConflicts": .array([.string("Cross-job collision")])])
+        ])]))
+        #expect(plan.jobs.map { $0.summary.edits } == [0, 2, 0])
+        #expect(plan.jobs.map { $0.summary.hasConflict } == [false, true, true])
+        #expect(plan.jobs.map { $0.summary.removals } == [0, 1, 0])
+        #expect(plan.summary.entries == 4 && plan.summary.edits == 2 && plan.summary.removals == 1)
+        #expect(plan.summary.updates == 0 && plan.summary.hasConflict && !plan.containsVideoTransfer)
+        #expect(SavePreview.Summary.isPreservedMove(moved))
+        #expect(!SavePreview.Summary.isPreservedMove(missing))
+    }
+    @Test func preservedMoveCountsAsReplacementOnlyWhenTheTargetWillBeOverwritten() {
+        let move = JSONValue.object(["operation": .string("KeepFile"), "source": .string("/a/poster.jpg"),
+                                     "target": .string("/b/poster.jpg"), "requiresOverwrite": .bool(true)])
+        let group = SavePreviewJob(.object(["changes": .array([move]), "warnings": .array([move["target"]])]))
+        #expect(group.summary.edits == 1 && group.summary.updates == 1 && !group.summary.hasConflict)
+        #expect(group.additionalWarnings.isEmpty)
+        #expect(SavePreview.Summary.isPreservedMove(move))
+    }
     @Test func testAggregatePreviewRetainsEveryRevisionAndVideoTransfer() {
         let preview = SavePreview(.object([
             "planId": .string("batch-plan"), "canExecute": .bool(false),
@@ -200,8 +245,22 @@ struct WorkerKitTests {
         #expect(preview.jobIDs == ["job-a", "job-b"])
         #expect(preview.jobs.map(\.reviewRevision) == [9, 12])
         #expect(preview.containsVideoTransfer)
+        #expect(preview.jobs[0].summary.transfersVideo && !preview.jobs[1].summary.transfersVideo)
         #expect(!preview.canExecute)
         #expect(preview.jobs[1].blockingConflicts.count == 1)
+    }
+    @Test func previewOnlySuppressesExactDuplicateReplacementPathsInMovieDetails() {
+        let target = "/tmp/e\u{301}/DEMO-100.nfo"
+        let differentBytes = target.precomposedStringWithCanonicalMapping
+        let messages = [target, differentBytes, "This output requires review.", "/tmp/other.nfo"]
+        let group = SavePreviewJob(.object([
+            "warnings": .array(messages.map(JSONValue.string)),
+            "changes": .array([.object(["operation": .string("UpdateFile"), "target": .string(target)])])
+        ]))
+        #expect(group.warnings.count == 4)
+        #expect(group.additionalWarnings.map { Data($0.utf8) } == messages.dropFirst().map { Data($0.utf8) })
+        let warningOnly = SavePreviewJob(.object(["warnings": .array([.string(target)])]))
+        #expect(warningOnly.additionalWarnings == [target])
     }
     @Test func testPartialAndCleanupOutcomesNeverBecomeFullSuccess() {
         for reason in ["partialFailure", "canceled", "cleanupRequired", "recoveryRequired"] {
@@ -464,6 +523,18 @@ for line in sys.stdin:
         let unknown = cache.receive(method: "unknown", params: event("unknown"))
         let oversized = cache.receive(method: "operation.progress", params: event(String(repeating: "a", count: 129)))
         #expect(unknown == nil && oversized == nil)
+    }
+    @Test func onlyCoherentIntegerBytePairsSurviveProgressAdmission() {
+        var cache = OperationProgressCache()
+        let cases: [(Double, Double)] = [(1, 0), (-1, 5), (5, 2), (0.5, 1), (2, .infinity), (0, .nan), (0, 1e23), (3, 4)]
+        for (index, pair) in cases.enumerated() {
+            var params = event("video", index).objectValue
+            params["details"] = .object(["completedBytes": .number(pair.0), "totalBytes": .number(pair.1)])
+            _ = cache.receive(method: "operation.progress", params: .object(params))
+            let details = cache.progress(for: "video")?["details"]
+            #expect(details?["completedBytes"] == (index == cases.count - 1 ? .number(3) : .null))
+            #expect(details?["totalBytes"] == (index == cases.count - 1 ? .number(4) : .null))
+        }
     }
     @Test func countAndByteLimitsEvictOldProgressWhileActiveProgressSurvives() {
         var countLimited = OperationProgressCache(maximumCount: 3)

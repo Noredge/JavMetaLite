@@ -1,5 +1,11 @@
 # macOS 状态与验证范围
 
+## 1.2.0 源码
+
+当前源码为 **1.2.0**（构建号 **54**），支持 Apple Silicon 和 macOS 15 及以上版本。可查看[变更记录](../../CHANGELOG.md#macos-120)、[界面截图](../SCREENSHOTS.md#macos-120)和[发布检查清单](RELEASE-CHECKLIST.md)。最终安装包尚未发布。
+
+## 当前公开下载
+
 macOS **1.1.0**，Apple Silicon，最低部署目标 macOS 15。下载、精确源码提交、最终 ZIP 的 SHA-256、清单与门禁链接以 [macOS 1.1.0 Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) 为准。[Windows 正式版](https://github.com/Noredge/JavMetaLite/releases/latest) 独立发布并保留 Latest。
 
 GitHub 包采用 **ad-hoc 签名**，不提供 Developer ID 或公证。项目的 `github-adhoc` 政策允许正式发布，但不代表 Apple 身份验证、恶意软件扫描或 Gatekeeper 自动放行。首次打开方式见 [安装说明](../../macos/README.md#first-launch)。
@@ -17,7 +23,7 @@ GitHub 包采用 **ad-hoc 签名**，不提供 Developer ID 或公证。项目�
 - 保存默认先预览；过期 revision/plan、外部文件变化与输入冲突必须拒绝。取消/失败保留草稿和可恢复现场，不自动重放保存。
 - 事务恢复核验文件后，只有符合已记录状态且未变化的记录才可由用户确认归档。归档只移动日志；相关影片须重新导入取得新基线。参考 JSON 不含可执行计划，也不自动恢复草稿。
 - 旧预览版日志缺少可信前后态证据，保持只读。按 [人工核查流程](TESTING.md#legacy-transaction-records)保留原日志、核对文件与备份后处理，不能通过删除警告宣称已恢复。
-- 队列和未提交草稿不会在普通退出后自动恢复。1.1.0 中需要删除本地图片时，请在 Finder 操作。
+- 队列和未提交草稿不会在普通退出后自动恢复。1.2.0 可从选图窗口将本地图片移到废纸篓，移除前会单独确认文件路径。1.1.0 请使用 Finder。
 
 ## 尚未覆盖
 

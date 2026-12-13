@@ -594,25 +594,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Local files · Checked save plans"
+            "value": "Local files open first. Online searches start when you choose to search."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本地文件 · 保存计划校验"
+            "value": "先读取本地资料，点击查询后才会联网。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカルファイル · 保存プランの検証"
+            "value": "まずローカルデータを読み込みます。オンライン検索は手動で開始できます。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "本機檔案 · 儲存計畫檢查"
+            "value": "先讀取本機資料，點選查詢後才會連線。"
           }
         }
       }
@@ -2638,25 +2638,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No telemetry. Looking up an ID or adding a movie with a recognized ID and no local NFO contacts your selected sources. Reviews are kept for this session."
+            "value": "Import reads local files. Searches, web browsing and loading online images contact the relevant sites. The queue and drafts last for this session. No telemetry."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无遥测。查番号或添加已识别番号且没有本地 NFO 的影片时，会访问所选来源。队列和草稿保留在本次会话。"
+            "value": "导入仅读取本地文件。查询资料、浏览网页和加载在线图片时会连接相应网站。队列和草稿只保留到本次退出。应用不收集遥测数据。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "テレメトリはありません。品番検索時、または品番を認識しローカル NFO がない動画の追加時に、選択した取得元に接続します。キューと下書きは現在のセッション内に保持されます。"
+            "value": "読み込みはローカルのみです。検索、ウェブ閲覧、オンライン画像の取得時は各サイトに接続します。キューと下書きは終了時に消去されます。利用状況は送信しません。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "無遙測。查番號或加入已辨識番號且沒有本機 NFO 的影片時，會存取所選來源。佇列與草稿保留在本次工作階段。"
+            "value": "匯入僅讀取本機檔案。查詢資料、瀏覽網頁和載入線上圖片時會連線至相關網站。結束應用程式後不保留佇列和草稿。應用程式不收集遙測資料。"
           }
         }
       }
@@ -5153,30 +5153,58 @@
         }
       }
     },
-    "batchIndependentCommits": {
+    "resultFileCount": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Review each outcome below. Queries never save files automatically; disk changes require a validated save plan."
+            "value": "Files · %d"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "逐项查看本次操作的结果。查询不会自动保存；磁盘写入须通过保存计划校验。"
+            "value": "%d 个文件"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "逐項查看本次操作的結果。查詢不會自動儲存；磁碟寫入須通過儲存計畫檢查。"
+            "value": "%d 個檔案"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "処理結果を項目ごとに確認できます。検索では自動保存せず、ディスクへの変更には保存プランの検証が必要です。"
+            "value": "%d ファイル"
+          }
+        }
+      }
+    },
+    "result.partial": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partial"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分完成"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部完了"
           }
         }
       }
@@ -5970,7 +5998,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved %d movies."
+            "value": "Movies saved · %d"
           }
         },
         "zh-Hans": {
@@ -6413,30 +6441,58 @@
         }
       }
     },
-    "reviewMovieCount": {
+    "previewEdits": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d movies · review every disk change below"
+            "value": "Changes · %d"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d 部影片 · 请检查下列每项磁盘变更"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d 作品 · 以下のすべての変更を確認してください"
+            "value": "变更 %d 项"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d 部影片 · 請檢查下列每項磁碟變更"
+            "value": "變更 %d 項"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更 %d 件"
+          }
+        }
+      }
+    },
+    "previewConflict": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有冲突"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有衝突"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "競合あり"
           }
         }
       }
@@ -11682,25 +11738,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Checks conflicts and file changes before saving."
+            "value": "Existing NFO files and images may be replaced. Conflicts and file changes still block saving."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "保存前仍检查冲突和文件变动。"
+            "value": "已有的 NFO 和图片可能被替换。发生冲突或文件变动时仍会停止保存。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "儲存前仍檢查衝突與檔案變動。"
+            "value": "既有的 NFO 和圖片可能會被取代。發生衝突或檔案變動時仍會停止儲存。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "保存前に競合とファイルの変更を確認します。"
+            "value": "既存の NFO と画像を置き換える場合があります。競合やファイルの変更があれば保存を中止します。"
           }
         }
       }
@@ -12270,7 +12326,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d checked movies"
+            "value": "Checked · %d"
           }
         },
         "zh-Hans": {
@@ -12438,25 +12494,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Confirm Save applies the changes below, including replacement of listed NFO and artwork files. Videos are never overwritten."
+            "value": "Confirm Save applies all listed changes, including collapsed items. Existing NFO files and images may be replaced. Videos are never overwritten."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "确认保存即应用下列变更，包括替换列出的已有 NFO 和图片；视频不会被覆盖。"
+            "value": "确认保存会应用所有列出的变更，包括收起的项目。已有的 NFO 和图片可能被替换，视频不会被覆盖。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "確認儲存即套用下列變更，包括替換列出的現有 NFO 和圖片；影片不會被覆寫。"
+            "value": "確認儲存會套用所有列出的變更，包括收合的項目。現有的 NFO 和圖片可能會被取代，影片不會被覆寫。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "保存を確定すると、一覧にある既存の NFO と画像の置換を含む変更を適用します。動画は上書きしません。"
+            "value": "保存を確定すると、折りたたんだ項目を含むすべての変更が適用されます。既存の NFO と画像は置き換えられる場合があります。動画は上書きされません。"
           }
         }
       }
@@ -15154,7 +15210,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d stills selected"
+            "value": "Selected stills · %d"
           }
         },
         "zh-Hans": {
@@ -15257,6 +15313,482 @@
           "stringUnit": {
             "state": "translated",
             "value": "横長ファンアート"
+          }
+        }
+      }
+    },
+    "phase.verifyingsource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechecking source and copy…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在复核来源与目标影片…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在複核來源與目標影片…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元の動画とコピーを再検証中…"
+          }
+        }
+      }
+    },
+    "durationMinutes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 分钟"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 分鐘"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 分"
+          }
+        }
+      }
+    },
+    "localStillsCount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local stills · %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地剧照 · %d"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機劇照 · %d"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルのスチル · %d"
+          }
+        }
+      }
+    },
+    "addDetailsHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search by movie ID or edit the details yourself."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用番号查询资料，或点击「编辑资料」手动填写。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用番號查詢資料，或手動編輯影片資料。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "品番で検索するか、作品情報を手動で編集できます。"
+          }
+        }
+      }
+    },
+    "visibleOnly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check visible only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只勾选可见影片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只勾選可見影片"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示中の作品のみ選択"
+          }
+        }
+      }
+    },
+    "hiddenChecks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked movies hidden by filters · %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %d 部已勾选影片被隐藏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %d 部已勾選影片被隱藏"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択済みの %d 件が非表示です"
+          }
+        }
+      }
+    },
+    "filterResults": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing %d of %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示 %d 部，共 %d 部"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示 %d 部，共 %d 部"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 件を表示（全 %d 件）"
+          }
+        }
+      }
+    },
+    "scopeWarning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden checks are included in batch actions."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量操作也会包含隐藏的已勾选影片。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次操作也會包含隱藏的已勾選影片。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非表示の選択済み作品も一括操作の対象です。"
+          }
+        }
+      }
+    },
+    "outputSummary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected outputs · %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选 %d 项输出"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已選 %d 項輸出"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力項目 · %d 件"
+          }
+        }
+      }
+    },
+    "previewReplacements": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d updated or replaced"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新或替换 %d 项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新或取代 %d 項"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新・置き換え %d 件"
+          }
+        }
+      }
+    },
+    "previewChangeCount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total changes · %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共变更 %d 项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共變更 %d 項"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更は合計 %d 件"
+          }
+        }
+      }
+    },
+    "previewRemovals": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removals · %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 %d 项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 %d 項"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除 %d 件"
+          }
+        }
+      }
+    },
+    "plannedNfoTitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NFO title"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NFO 标题"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NFO 標題"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NFO タイトル"
+          }
+        }
+      }
+    },
+    "emptyNfoTitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(No title will be written)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（不写入标题）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（不寫入標題）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（タイトルは書き込まれません）"
+          }
+        }
+      }
+    },
+    "verifiedBytes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy and verify %@ · SHA-256"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制并校验 %@ · SHA-256"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製並驗證 %@ · SHA-256"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ をコピーして検証 · SHA-256"
+          }
+        }
+      }
+    },
+    "selectOutput": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose at least one output"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请至少选择一项输出"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請至少選擇一項輸出"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力項目を選択してください"
+          }
+        }
+      }
+    },
+    "previewKept": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unchanged · %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原样保留 %d 项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留原狀 %d 項"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更なし %d 件"
           }
         }
       }

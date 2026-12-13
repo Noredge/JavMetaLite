@@ -90,7 +90,7 @@ struct ArtworkViewer: View {
                 Text("\(Int((scale * 100).rounded()))%").font(.caption.monospacedDigit()).frame(minWidth: 40)
                 Button { zoom(.zoomIn) } label: { Image(systemName: "plus.magnifyingglass") }.help(tr("zoomIn")).accessibilityLabel(tr("zoomIn"))
             }.controlSize(.small).padding(14)
-            if !previewOnly, let job = store.jobs.first(where: { $0.jobID == store.viewerJobID }) { ArtworkSourcePicker(job: job, fromViewer: true).padding(.horizontal, 16).padding(.bottom, 10) }
+            if !previewOnly, let job = store.jobWithID(store.viewerJobID) { ArtworkSourcePicker(job: job, fromViewer: true).padding(.horizontal, 16).padding(.bottom, 10) }
             if max(nativeSize.width, nativeSize.height) > 8192 { Text(tr("artworkDecodeLimit")).font(.caption).foregroundStyle(.secondary).padding(.bottom, 8) }
             Divider()
             ZStack {
@@ -179,15 +179,16 @@ struct DeskArtwork: View {
     let art: JSONValue?
     let height: CGFloat
     var crop = false
+    var fill = false
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(FilmDesk.shelf)
+            RoundedRectangle(cornerRadius: 9).fill(FilmDesk.shelf)
             if let art, let url = store.artworkPaths[store.artworkKey(art, jobID: job.jobID)] {
                 GeometryReader { frame in
                     let edge = max(frame.size.width, frame.size.height) * displayScale
                     // Use size buckets so resizing the window reuses nearby thumbnails.
                     let pixels = max(128, Int(ceil(edge / 128)) * 128)
-                    CachedArtwork(url: url, maximumPixelSize: pixels, posterCrop: crop && art["source"].stringValue != "local")
+                    CachedArtwork(url: url, maximumPixelSize: pixels, posterCrop: crop && art["source"].stringValue != "local", fill: fill)
                         .frame(width: frame.size.width, height: frame.size.height)
                 }
             } else if let art, store.artworkErrors[store.artworkKey(art, jobID: job.jobID)] != nil {
@@ -195,9 +196,12 @@ struct DeskArtwork: View {
             } else if art != nil {
                 ProgressView().controlSize(.small)
             } else {
-                Image(systemName: "photo").accessibilityLabel(tr("noArtwork"))
+                VStack(spacing: 10) {
+                    Image(systemName: "film.stack").font(.system(size: height > 180 ? 33 : 18, weight: .light))
+                    if height > 120 { Text(tr("noArtwork")).font(.callout) }
+                }.foregroundStyle(.secondary).accessibilityLabel(tr("noArtwork"))
             }
-        }.frame(maxWidth: .infinity).frame(height: height).clipShape(RoundedRectangle(cornerRadius: 6))
+        }.frame(maxWidth: .infinity).frame(height: height).clipShape(RoundedRectangle(cornerRadius: 9))
             .modifier(ArtworkReadLifetime(artwork: art, job: job))
     }
 }
@@ -231,18 +235,21 @@ struct GalleryPicker: View {
         return job.artwork.filter { $0["kind"].stringValue == "sample" && seen.insert(Self.sampleKey($0)).inserted }
     }
     private var choices: [JSONValue] { kind == "sample" ? samples : job.artwork.filter { $0["kind"].stringValue == kind } }
-    private var shown: JSONValue? {
-        choices.first { $0.artworkIdentity == highlight } ?? choices.first { $0["source"].stringValue == coverSource } ?? choices.first
-    }
-    private var applied: JSONValue? { choices.first { $0["selected"].boolValue } }
     private var chosenCover: JSONValue? { job.artwork.first { $0["kind"].stringValue != "sample" && $0["source"].stringValue == coverSource } }
     private var coverChanged: Bool { chosenCover.map { !$0["selected"].boolValue } ?? false }
 
     var body: some View {
+        // Resolve the current item once per redraw. Every thumbnail can
+        // compare IDs directly, even when many sources share stills.
+        let items = choices
+        let index = items.firstIndex { $0.artworkIdentity == highlight }
+            ?? items.firstIndex { $0["source"].stringValue == coverSource } ?? 0
+        let shown = items.indices.contains(index) ? items[index] : nil
+        let applied = items.first { $0["selected"].boolValue }
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(tr("chooseImages")).font(.title2.weight(.semibold))
-                Text(job.metadata["id"].stringValue).foregroundStyle(.secondary)
+                Text(job.metadata["id"].stringValue).font(.system(.callout, design: .monospaced)).foregroundStyle(FilmDesk.accent).lineLimit(1)
                 Spacer()
                 Picker(tr("artwork"), selection: $kind) {
                     ForEach(["poster", "fanart", "sample"], id: \.self) { type in
@@ -263,42 +270,49 @@ struct GalleryPicker: View {
                         Toggle(tr("selectedSample"), isOn: Binding(get: { selectedSamples.contains(Self.sampleKey(shown)) }, set: {
                             if $0 { selectedSamples.insert(Self.sampleKey(shown)) } else { selectedSamples.remove(Self.sampleKey(shown)) }
                         })).toggleStyle(.checkbox)
+                    } else if items.count == 1 && shown["source"].stringValue != coverSource {
+                        // A fallback cover has no thumbnail to select when it's the only choice.
+                        Button(tr("useCoverSource")) { highlightItem(shown) }
                     } else {
                         Toggle(tr("compareCover"), isOn: $compare).toggleStyle(.checkbox)
                             .disabled(applied == nil || shown.artworkIdentity == applied?.artworkIdentity)
                     }
                     Spacer()
-                    Button(tr("viewArtwork")) {
+                    if items.count > 1 {
+                        HStack(spacing: 10) {
+                            Button { highlightItem(items[index - 1]) } label: { Image(systemName: "chevron.left") }
+                                .accessibilityLabel(tr("artworkPrevious")).disabled(index == 0)
+                            Text("\(index + 1) / \(items.count)").monospacedDigit().font(.callout)
+                            Button { highlightItem(items[index + 1]) } label: { Image(systemName: "chevron.right") }
+                                .accessibilityLabel(tr("artworkNext")).disabled(index + 1 >= items.count)
+                        }
+                    }
+                    Button {
                         store.prepareArtworkViewer(shown, job: job)
                         enlarging = true
-                    }
+                    } label: { Label(tr("viewArtwork"), systemImage: "arrow.up.left.and.arrow.down.right") }
                     if shown["source"].stringValue == "local" {
                         Menu {
                             Button(tr("trashArtwork"), role: .destructive) { store.trashArtwork(shown, jobID: job.jobID) }
-                        } label: { Image(systemName: "ellipsis.circle") }.fixedSize()
+                        } label: { Image(systemName: "ellipsis.circle") }.fixedSize().accessibilityLabel(tr("trashArtwork"))
                     }
                 }
             }
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 8) {
-                    ForEach(choices, id: \.artworkIdentity) { art in
-                        Button {
-                            highlight = art.artworkIdentity
-                            if kind != "sample" { coverSource = art["source"].stringValue }
-                        } label: {
-                            VStack(spacing: 3) {
-                                DeskArtwork(job: job, art: art, height: 50, crop: kind == "poster")
-                                HStack(spacing: 3) {
-                                    if kind == "sample", selectedSamples.contains(Self.sampleKey(art)) { Image(systemName: "checkmark") }
-                                    Text(sourceName(art["source"].stringValue)).lineLimit(1)
-                                }.font(.caption)
-                            }.padding(3).frame(width: 87).overlay {
-                                RoundedRectangle(cornerRadius: 6).strokeBorder(shown?.artworkIdentity == art.artworkIdentity ? FilmDesk.accent : .clear, lineWidth: 2)
+            if items.count > 1 {
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 8) {
+                            ForEach(items, id: \.artworkIdentity) { art in
+                                thumbnail(art, current: shown?.artworkIdentity == art.artworkIdentity)
+                                    .id(art.artworkIdentity)
                             }
-                        }.buttonStyle(.plain)
-                    }
-                }.padding(2)
-            }.frame(height: 83)
+                        }.padding(2)
+                    }.frame(height: 84)
+                        .onChange(of: shown?.artworkIdentity, initial: true) { _, id in
+                            if let id { reader.scrollTo(id, anchor: .center) }
+                        }
+                }
+            }
             Divider()
             HStack {
                 Text(String(format: tr("selectedStillCount"), selectedSamples.count)).font(.callout).foregroundStyle(.secondary)
@@ -308,20 +322,55 @@ struct GalleryPicker: View {
                     guard selectedSamples != initialSamples || coverChanged else { dismiss(); return }
                     store.applyGallery(job: job, coverID: chosenCover?.artworkIdentity ?? "",
                                        sampleIDs: samples.filter { selectedSamples.contains(Self.sampleKey($0)) }.map(\.artworkIdentity)) { dismiss() }
-                }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                }.buttonStyle(DeskPrimaryButton()).keyboardShortcut(.defaultAction)
             }
-        }.padding(20).frame(minWidth: 600, idealWidth: 690, maxWidth: 820).background(FilmDesk.paper)
+        }.padding(20).frame(minWidth: 700, idealWidth: 740, maxWidth: 820).background(FilmDesk.paper).tint(FilmDesk.accent)
             .disabled(store.working || store.statusUnconfirmed)
             .onChange(of: kind) { _, _ in highlight = nil }
             .interactiveDismissDisabled(store.working)
             .sheet(isPresented: $enlarging) { ArtworkViewer(previewOnly: true) }
             .onChange(of: job.reviewRevision) { _, _ in dismiss() }
     }
+    private func highlightItem(_ art: JSONValue) {
+        highlight = art.artworkIdentity
+        if kind != "sample" { coverSource = art["source"].stringValue }
+    }
+
+    private func thumbnail(_ art: JSONValue, current: Bool) -> some View {
+        Button { highlightItem(art) } label: {
+            VStack(spacing: 4) {
+                DeskArtwork(job: job, art: art, height: 51, crop: kind == "poster", fill: kind == "sample")
+                HStack(spacing: 3) {
+                    if kind == "sample", selectedSamples.contains(Self.sampleKey(art)) {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(FilmDesk.accent)
+                    }
+                    Text(sourceName(art["source"].stringValue)).lineLimit(1)
+                }.font(.caption)
+            }.padding(4).frame(width: 99)
+                .background(current ? FilmDesk.accent.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10).strokeBorder(current ? FilmDesk.accent : .clear, lineWidth: 2)
+                }
+        }.buttonStyle(.plain).accessibilityAddTraits(current ? .isSelected : [])
+    }
+
     private func imagePanel(_ art: JSONValue) -> some View {
-        VStack(spacing: 5) {
-            DeskArtwork(job: job, art: art, height: 245, crop: kind == "poster")
-            Text(sourceName(art["source"].stringValue) + " · " + tr("artwork." + kind))
-                .font(.caption).foregroundStyle(.secondary)
+        let key = store.artworkKey(art, jobID: job.jobID)
+        return VStack(spacing: 7) {
+            DeskArtwork(job: job, art: art, height: 265, crop: kind == "poster")
+                .overlay {
+                    if store.artworkErrors[key] != nil {
+                        Button(tr("retryArtwork")) { store.loadArtwork(art, jobID: job.jobID) }
+                            .offset(y: 34)
+                    }
+                }
+            HStack(spacing: 7) {
+                Text(sourceName(art["source"].stringValue) + " · " + tr("artwork." + kind))
+                if let size = store.artworkDimensions[key], size.width > 0, size.height > 0,
+                   kind != "poster" || art["source"].stringValue == "local" {
+                    Text(String(format: tr("artworkDimensions"), Int(size.width), Int(size.height))).monospacedDigit()
+                }
+            }.font(.caption).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity)
     }
 }

@@ -61,6 +61,15 @@ public struct OperationProgressCache {
         for key in ["currentIndex", "totalJobs"] {
             if case .number(let number) = params["details"][key], number.isFinite, number >= 0, number <= 10000 { details[key] = .number(number) }
         }
+        // The wire represents integers as doubles. Keep only exact, coherent
+        // byte counts and never retain the paths or receipt in this cache.
+        if case .number(let done) = params["details"]["completedBytes"],
+           case .number(let total) = params["details"]["totalBytes"],
+           total > 0, total <= 9_007_199_254_740_991, done >= 0, done <= total,
+           done.rounded() == done, total.rounded() == total {
+            details["completedBytes"] = .number(done)
+            details["totalBytes"] = .number(total)
+        }
         let progress = JSONValue.object(["operationId": .string(id), "sequence": .number(Double(sequence)),
                                          "phase": .string(phase), "details": .object(details)])
         remove(id)

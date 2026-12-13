@@ -68,6 +68,8 @@ Use disposable synthetic videos and record actual actions, screenshots and disk 
 - Click rows to inspect; use checkboxes for query/save scope. All/none replaces the checked set, including filtered rows.
 - Edit, switch movies, Undo/Redo, compose Chinese/Japanese input and invoke toolbar/keyboard actions without losing marked text.
 - Preview an existing NFO replacement, cancel without writes, then confirm and reread XML/video bytes. Confirm Save authorizes only the listed sidecar replacements. Explicit skip-preview must retain all Worker conflict/revision/transaction checks.
+- Open a preview for several checked movies, including a long title and a large set of stills. Check that every row starts collapsed, that conflicts and removal counts remain visible, and that opening one row leaves the others alone. Confirm a blocked or stale preview cannot save.
+- Check **Operation Results** after a batch save and after a partial query. Expand a movie to inspect its outputs or provider attempts. Verify a nested file opens in the correct Finder folder. Close the sheet, edit the title, then reopen **View Results**. All rows should start collapsed with the titles from the operation.
 - Change source/target files after preview and verify refusal. Exercise batch collisions, partial cancellation, completed predecessors and unstarted tails.
 - During cancellation/rollback, replace a committed NFO, artwork or target video externally. Preserve that changed version and report recovery instead of deleting it. Cover both single and multipart transactions, including a replacement appearing while an output is being isolated for rollback.
 - Review both artwork roles, samples, viewer navigation/zoom, source switching and slow-preview close/cancel/retry. Late results must not replace another review.
@@ -89,6 +91,14 @@ For an operator-reviewed migration, first export the current review reference an
 Only after the complete result is independently established, quit every JavMetaLite instance, preserve the written inspection alongside the original journal, and move that journal into a separate `recovery/manual-reviewed/` folder. This is a manual acknowledgement with retained evidence, not an application-verified committed/restored result. Restart and import the actual files again to obtain new baselines and previews; reapply reviewed fields deliberately from the reference export. The application does not perform this migration or replay the old transaction.
 
 ## Optional measurements and live tests
+
+For repeatable queue measurements, run the following after building the Release test targets.
+
+```sh
+JAVMETALITE_MEASURE_QUEUE=1 xcrun swift test --package-path macos -c release --arch arm64 --skip-build --filter QueueMeasurements
+```
+
+The test measures 1,000 synthetic movie reviews on the main actor. It reports medians and p95 for changing search terms, reading an unchanged filtered queue, navigation, batch command availability and discovery checkboxes. Each case has one warmup and 31 samples. Compare checksums and use the same Mac, build configuration and locale. These timings exclude window rendering, network and disk operations.
 
 [Discovery](../../scripts/macos/measure-discovery.py), [Worker lifecycle](../../scripts/macos/measure-worker-lifecycle.py) and [Worker measurement](../../scripts/macos/measure-worker.py) scripts take a shipping Worker and new output paths; use their `--help`. They have no latency/RSS acceptance thresholds and do not establish long-term leak freedom. The lifecycle driver retries only a read-only preview that reports `JOB_BUSY` after cancellation, with a 10-second admission window and normal timeouts for already-started operations; it never retries a save. Its six boundary tests run in the full gate. Record the shipping Worker hashes, duration, cycles and OS-cache assumptions when reporting a measurement.
 

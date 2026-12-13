@@ -62,9 +62,12 @@ internal sealed partial class Workspace
             {
                 if (entry.Job.LocalNfoSaveBlocked) throw new RpcError(-32010, "SOURCE_CHANGED", "The original NFO could not be read safely. Correct it and reimport the movie.");
             }
-            captured = _jobs.Values.Where(e => e.Job.VideoPath is not null).Select(entry => CapturePreviewEntry(entry, entries.Contains(entry))).ToArray();
-            // Preserve the user's explicit multipart order, not dictionary order.
-            selected = entries.Select(entry => captured.Single(item => ReferenceEquals(item.Entry, entry))).ToArray();
+            // Capture reviewed entries once in the requested order. Keep all other
+            // inputs protected without scanning the selection for every movie.
+            selected = entries.Select(entry => CapturePreviewEntry(entry, true)).ToArray();
+            var byEntry = selected.ToDictionary(item => item.Entry);
+            captured = _jobs.Values.Where(e => e.Job.VideoPath is not null)
+                .Select(entry => byEntry.GetValueOrDefault(entry) ?? CapturePreviewEntry(entry, false)).ToArray();
             queueVersion = _queueVersion;
             foreach (var entry in entries) entry.Busy = true;
         }
@@ -250,7 +253,15 @@ internal sealed partial class Workspace
 
     private static PreviewItem CreatePreviewItem(PreviewEntry entry, PreviewEntry[] sources, SavePlan plan)
     {
-        var item = new PreviewItem(entry.Entry, sources.Select(source => source.Entry).ToArray(), plan, sources.ToDictionary(source => source.Entry.Id, source => source.Revision));
+        var item = new PreviewItem(entry.Entry, sources.Select(source => source.Entry).ToArray(), plan,
+            sources.ToDictionary(source => source.Entry.Id, source => source.Revision))
+        {
+            // Same formatter and captured metadata as the writers. Preserve-only
+            // plans have no new title to present, even with NFO output enabled.
+            NfoTitle = plan.OutputGenerationOptions.WriteNfo
+                ? JellyfinTitleFormatter.Format(entry.Metadata!.Id, entry.Metadata.Title, plan.SaveOptions.IncludeIdInTitle)
+                : null
+        };
         item.Blockers.AddRange(plan.BlockingConflicts);
         if (plan.OverwriteConflicts.Count > 0 && !plan.SaveOptions.OverwriteExisting) item.Blockers.Add("Existing sidecar replacement requires explicit confirmation.");
         item.Warnings.AddRange(plan.OverwriteConflicts);
@@ -318,7 +329,10 @@ internal sealed partial class Workspace
     private static object PreviewSnapshot(Preview preview)
     {
         var jobs = preview.Items.Select(i => new { jobId = i.Entry.Id, reviewRevision = i.Revision, sourceJobIds = i.SourceEntries.Select(e => e.Id).ToArray(),
-            changes = i.Plan.Changes.Select(c => new { operation = c.Kind.ToString(), source = c.SourcePath, target = c.DestinationPath, reason = c.Description, conflict = c.IsBlocking || c.RequiresOverwrite && !i.Plan.SaveOptions.OverwriteExisting }).ToArray(), warnings = i.Warnings, blockingConflicts = i.Blockers }).ToArray();
+            nfoTitle = i.NfoTitle, verifiedCopyBytes = i.Plan.CrossVolumeVideoBytes,
+            changes = i.Plan.Changes.Select(c => new { operation = c.Kind.ToString(), source = c.SourcePath, target = c.DestinationPath, reason = c.Description,
+                requiresOverwrite = c.RequiresOverwrite ? true : (bool?)null,
+                conflict = c.IsBlocking || c.RequiresOverwrite && !i.Plan.SaveOptions.OverwriteExisting }).ToArray(), warnings = i.Warnings, blockingConflicts = i.Blockers }).ToArray();
         return new { planId = preview.Id, jobId = jobs.Length == 1 ? jobs[0].jobId : null, reviewRevision = jobs.Length == 1 ? jobs[0].reviewRevision : 0,
             sourceJobIds = preview.Entries.Select(e => e.Id).ToArray(), confirmedParts = preview.ConfirmedParts, canExecute = preview.Items.All(i => i.Blockers.Count == 0), jobs,
             changes = jobs.Length == 1 ? jobs[0].changes : [], warnings = preview.Items.SelectMany(i => i.Warnings).ToArray(), blockingConflicts = preview.Items.SelectMany(i => i.Blockers).ToArray() };
@@ -352,7 +366,7 @@ internal sealed partial class Workspace
     private sealed class Preview(PreviewItem[] items, long queueVersion, bool confirmedParts)
     {
         public string Id { get; } = Guid.NewGuid().ToString("N"); public PreviewItem[] Items { get; } = items;
-        public Entry[] Entries => Items.SelectMany(i => i.SourceEntries).Distinct().ToArray();
+        public Entry[] Entries { get; } = items.SelectMany(i => i.SourceEntries).Distinct().ToArray();
         public long QueueVersion { get; } = queueVersion; public bool ConfirmedParts { get; } = confirmedParts;
         public bool Stale; public string? OperationId;
         public long CreatedTimestamp { get; } = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -362,6 +376,7 @@ internal sealed partial class Workspace
     {
         public Entry Entry { get; } = entry; public Entry[] SourceEntries { get; } = sources; public SavePlan Plan { get; set; } = plan;
         public long Revision => SourceRevisions[Entry.Id];
+        public string? NfoTitle { get; init; }
         public Dictionary<string, long> SourceRevisions { get; } = sourceRevisions;
         public FileStamp[] Stamps = []; public List<string> Blockers { get; } = []; public List<string> Warnings { get; } = []; public List<string> ExtraKeptPaths { get; } = [];
     }

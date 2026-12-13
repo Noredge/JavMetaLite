@@ -16,12 +16,12 @@ struct WorkspaceView: View {
     var body: some View {
         VStack(spacing: 0) {
             HSplitView {
-                if store.queueVisible && !store.showingBatchOverview {
-                    queuePane.frame(minWidth: 200, idealWidth: 225, maxWidth: 262)
+                if store.queueVisible && !store.showingBatchOverview && !store.jobs.isEmpty {
+                    queuePane.frame(minWidth: 205, idealWidth: 232, maxWidth: 265)
                 }
                 detailPane.frame(minWidth: 425, maxWidth: .infinity, maxHeight: .infinity)
                 if store.inspectorVisible {
-                    SaveInspector().frame(minWidth: 250, idealWidth: 260, maxWidth: 300)
+                    SaveInspector().frame(minWidth: 250, idealWidth: 264, maxWidth: 288)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             statusBar
@@ -46,18 +46,17 @@ struct WorkspaceView: View {
             }
             ToolbarItem(placement: .automatic) { Spacer() }
             ToolbarItemGroup(placement: .primaryAction) {
-                if store.showingBatchOverview {
-                    Button(store.queryActionLabel) { store.searchActionTargets() }.disabled(!store.canSearchActionTargets)
-                    Button(store.saveActionLabel) { store.saveActionTargets() }.disabled(!store.canPreviewActionTargets)
-                }
-                if !store.queueVisible || store.showingBatchOverview {
+                if !store.jobs.isEmpty && (!store.queueVisible || store.showingBatchOverview) {
                     Button { store.chooseFiles() } label: { Label(tr("addMoviesShort"), systemImage: "plus") }.disabled(!store.canImportFiles)
                 }
-                Button { store.showingLookup = true } label: { Label(tr("lookupByID"), systemImage: "magnifyingglass") }
-                    .labelStyle(.titleAndIcon).disabled(!store.canImportFiles || !store.capabilities["lookupById"].boolValue)
-                if store.showingBatchOverview || store.jobs.isEmpty {
-                    Button { store.inspectorVisible.toggle() } label: { Label(tr("saveSettings"), systemImage: "slider.horizontal.3") }
+                if !store.jobs.isEmpty {
+                    Button { store.showingLookup = true } label: { Label(tr("lookupByID"), systemImage: "magnifyingglass") }
+                        .labelStyle(.titleAndIcon).disabled(!store.canImportFiles || !store.capabilities["lookupById"].boolValue)
                 }
+                Button { store.inspectorVisible.toggle() } label: {
+                    Label(tr("saveSettings"), systemImage: "sidebar.right")
+                }.help(tr("saveSettings")).accessibilityLabel(tr("saveSettings"))
+                    .accessibilityValue(tr(store.inspectorVisible ? "expanded" : "collapsed"))
             }
         }
             .onDrop(of: [UTType.fileURL], isTargeted: $dragTarget) { providers in
@@ -113,6 +112,9 @@ struct WorkspaceView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField(tr("searchQueue"), text: $store.searchText).textFieldStyle(.plain).focused($searchFocused)
+                .onExitCommand {
+                    if store.searchText.isEmpty { searchFocused = false } else { store.searchText = "" }
+                }
             if !store.searchText.isEmpty {
                 Button { store.searchText = "" } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain).accessibilityLabel(tr("clearSearch"))
@@ -130,48 +132,62 @@ struct WorkspaceView: View {
 
     private var queuePane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(spacing: 7) {
                 Text(tr("movieShelf")).font(.title3.weight(.semibold))
-                Text(String(store.jobs.count)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text(String(store.jobs.count)).font(.caption.monospacedDigit().weight(.medium))
+                    .padding(.horizontal, 6).padding(.vertical, 2).background(.primary.opacity(0.06), in: Capsule())
                 Spacer()
                 Menu {
                     Button(tr("clearQueueShort"), role: .destructive) { store.requestClearQueue() }.disabled(!store.canClearQueue)
-                } label: { Image(systemName: "ellipsis.circle") }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(tr("queueActions"))
-            }.padding(.horizontal, 16).padding(.top, 17)
-            if !store.jobs.isEmpty { queueTools.padding(12) }
-            if !store.jobs.isEmpty && store.visibleJobs.isEmpty { noMatches } else {
-                List(selection: Binding<String?>(get: { store.queueNavigationSelection.first },
-                    set: { store.selectQueueNavigation($0.map { [$0] } ?? []) })) {
-                    ForEach(store.visibleJobs) { job in
-                        QueueRow(job: job).tag(job.jobID)
-                            .contextMenu {
-                                if let path = job.videoPaths.first { Button(tr("showFinder")) { store.reveal(path) } }
-                                Button(tr("removeFromQueue")) { store.remove(job) }.disabled(store.working || job.busy)
+                } label: { Image(systemName: "ellipsis.circle").font(.title3) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel(tr("queueActions")).help(tr("queueActions"))
+            }.padding(.horizontal, 16).frame(height: 56)
+            queueTools.padding(.horizontal, 12).padding(.bottom, 10)
+            if store.isFiltering {
+                HStack {
+                    Text(String(format: tr("filterResults"), store.visibleJobs.count, store.jobs.count))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Spacer()
+                    Button { resetFilter() } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).help(tr("resetFilter")).accessibilityLabel(tr("resetFilter"))
+                }.padding(.horizontal, 16).padding(.bottom, 8)
+            }
+            MovieQueue().overlay { if store.visibleJobs.isEmpty { noMatches } }
+            Divider()
+            VStack(spacing: 6) {
+                if store.jobs.count > 1 {
+                    Button { store.showBatchOverview() } label: {
+                        HStack {
+                            Label(tr("batchMode"), systemImage: "checklist")
+                            Spacer()
+                            if !store.checkedJobIDs.isEmpty {
+                                Text(String(store.checkedJobIDs.count)).monospacedDigit()
                             }
-                    }
-                }.listStyle(.sidebar).scrollContentBackground(.hidden)
-            }
-            Spacer(minLength: 0)
-            if store.jobs.count > 1 {
-                Button { store.showBatchOverview() } label: { Label(tr("batchMode"), systemImage: "checklist") }
-                    .buttonStyle(.link).disabled(!store.ready || store.working || store.statusUnconfirmed)
-            }
-            Button { store.chooseFiles() } label: {
-                VStack(spacing: 5) {
-                    Image(systemName: "folder.badge.plus")
-                    Text(tr("dropMovie")).fontWeight(.medium)
-                    Text(tr("clickChoose")).font(.caption).foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity).padding(12).contentShape(Rectangle())
-                    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
-            }.buttonStyle(.plain).disabled(!store.canImportFiles).padding(12)
+                            Image(systemName: "chevron.right").font(.caption)
+                        }.padding(.horizontal, 10).frame(height: 30).contentShape(Rectangle())
+                    }.buttonStyle(.plain).foregroundStyle(FilmDesk.accent).disabled(!store.ready || store.working || store.statusUnconfirmed)
+                }
+                Button { store.chooseFiles() } label: {
+                    Label(tr("addMoviesShort"), systemImage: "plus")
+                        .frame(maxWidth: .infinity, minHeight: 31)
+                        .background(FilmDesk.surface, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(FilmDesk.line) }
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(!store.canImportFiles).help(tr("dropHint"))
+            }.font(.callout.weight(.medium)).padding(12)
         }.frame(maxHeight: .infinity, alignment: .top).background(FilmDesk.shelf)
+    }
+
+    private func resetFilter() {
+        store.searchText = ""
+        store.queueCategory = .all
     }
 
     private var noMatches: some View {
         VStack(spacing: 10) {
             Text(tr("noMovieMatches")).foregroundStyle(.secondary)
-            Button(tr("resetFilter")) { store.searchText = ""; store.queueCategory = .all }
+            Button(tr("resetFilter")) { resetFilter() }
         }.padding().frame(maxWidth: .infinity)
     }
 
@@ -186,8 +202,7 @@ struct WorkspaceView: View {
                     queueTools.frame(maxWidth: 240)
                 }
                 BatchSummaryView()
-                if store.visibleJobs.isEmpty { noMatches }
-            }.padding(24).background(FilmDesk.paper)
+            }.padding(22).background(FilmDesk.paper)
         } else if let job = store.selectedJob {
             EditorView(job: job).id(job.jobID)
         } else {
@@ -225,7 +240,11 @@ struct WorkspaceView: View {
                     if store.operationID != nil { Button(tr("cancelOperation")) { store.cancel() } }
                     Button(tr("openLogs")) { store.openLogs() }.disabled(store.logRoot == nil)
                 }
-                else if store.working { ProgressView().controlSize(.small); Text(phaseLabel); Spacer(); Button(tr("cancel")) { store.cancel() }.disabled(store.operationID == nil) }
+                else if store.working {
+                    TransferIndicator(meter: store.transferMeter, phase: phaseLabel)
+                    Spacer()
+                    Button(tr("cancel")) { store.cancel() }.disabled(store.operationID == nil)
+                }
                 else if !store.recoveryWarnings.isEmpty {
                     Button { store.presentTransactionRecovery() } label: {
                         Label(tr("recoveryRequired"), systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
@@ -233,8 +252,28 @@ struct WorkspaceView: View {
                     .buttonStyle(.plain).disabled(!store.canInspectTransactionRecovery).help(tr("transactionRecovery"))
                     Spacer()
                 }
-                else if let result = store.resultMessage { Image(systemName: store.operationHadProblems ? "exclamationmark.triangle" : "checkmark.circle").foregroundStyle(store.operationHadProblems ? .orange : .green); Text(result).lineLimit(2); Spacer(); if !store.operationResults.isEmpty { Button(tr("viewResults")) { store.showingResults = true } }; if let path = store.savedOutputs.first { Button(tr("showFinder")) { store.reveal(path) } } }
-                else { Image(systemName: "internaldrive").accessibilityHidden(true); Text(tr("localWorkspace")); Spacer(); if store.unsavedCount > 0 { Text(String(format: tr("dirtyCount"), store.unsavedCount)).foregroundStyle(.secondary) } }
+                else {
+                    if store.selectedOutputCount == 0 && !store.inspectorVisible && !store.jobs.isEmpty {
+                        Button { store.inspectorVisible = true } label: {
+                            Label(tr("selectOutput"), systemImage: "slider.horizontal.3")
+                        }.buttonStyle(.plain).foregroundStyle(FilmDesk.amber)
+                    }
+                    if let result = store.resultMessage {
+                        Image(systemName: store.operationHadProblems ? "exclamationmark.triangle" : "checkmark.circle")
+                            .foregroundStyle(store.operationHadProblems ? FilmDesk.amber : FilmDesk.accent)
+                        Text(result).lineLimit(2)
+                    } else {
+                        Image(systemName: "internaldrive").accessibilityHidden(true)
+                        Text(tr("localWorkspace"))
+                    }
+                    Spacer()
+                    if store.unsavedCount > 0 {
+                        Label(String(format: tr("dirtyCount"), store.unsavedCount), systemImage: "pencil.circle.fill")
+                            .foregroundStyle(FilmDesk.amber)
+                    }
+                    if !store.operationResults.isEmpty { Button(tr("viewResults")) { store.showingResults = true } }
+                    if let path = store.savedOutputs.first { Button(tr("showFinder")) { store.reveal(path) } }
+                }
                 Menu {
                     Button(tr("transactionRecovery")) { store.presentTransactionRecovery() }
                         .disabled(!store.canInspectTransactionRecovery).accessibilityIdentifier("transactionRecovery")
@@ -251,6 +290,95 @@ struct WorkspaceView: View {
     }
 }
 
+private struct TransferIndicator: View {
+    @ObservedObject var meter: TransferMeter
+    let phase: String
+    var body: some View {
+        if let reading = meter.reading {
+            Text(phase)
+            ProgressView(value: reading.fraction).progressViewStyle(.linear)
+                .frame(width: 124).accessibilityLabel(phase)
+            Text("\(Int(Double(reading.done) * 100 / Double(reading.total)))%").monospacedDigit().fontWeight(.semibold)
+            Text([reading.done, reading.total].map {
+                ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file)
+            }.joined(separator: " / ")).monospacedDigit().foregroundStyle(.secondary)
+        } else {
+            ProgressView().controlSize(.small)
+            Text(phase)
+        }
+    }
+}
+
+// The queue's selection belongs to the editor. SwiftUI's macOS table-backed
+// List can re-enter its delegate when a large set of filtered rows is replaced.
+// A lazy stack keeps row lifetime, keyboard navigation and scrolling explicit.
+private struct MovieQueue: View {
+    @EnvironmentObject var store: WorkspaceStore
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(store.visibleJobs) { job in
+                        MovieQueueButton(job: job, selected: store.selectedID == job.jobID, focused: focused) {
+                            focused = true
+                            store.selectQueueNavigation([job.jobID])
+                        }
+                    }
+                }.padding(.horizontal, 9).padding(.vertical, 4)
+            }
+            .focusable().focusEffectDisabled().focused($focused)
+            .accessibilityLabel(tr("movieShelf"))
+            .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
+                guard !press.modifiers.contains(.command), !press.modifiers.contains(.option) else { return .ignored }
+                store.moveQueueSelection(by: press.key == .upArrow ? -1 : 1)
+                return .handled
+            }
+            .onChange(of: store.selectedID, initial: true) { _, id in
+                if let id { reader.scrollTo(id) }
+            }
+            .onChange(of: store.searchText) { _, _ in revealResults(reader) }
+            .onChange(of: store.queueCategory) { _, _ in revealResults(reader) }
+        }
+    }
+    private func revealResults(_ reader: ScrollViewProxy) {
+        if !store.isFiltering, let id = store.selectedID { reader.scrollTo(id) }
+        else if let first = store.visibleJobs.first { reader.scrollTo(first.jobID, anchor: .top) }
+    }
+}
+
+private struct MovieQueueButton: View {
+    @EnvironmentObject var store: WorkspaceStore
+    let job: MovieJobSnapshot
+    let selected: Bool
+    let focused: Bool
+    let select: () -> Void
+    @ViewState private var hovering = false
+    var body: some View {
+        Button(action: select) {
+            QueueRow(job: job)
+                .padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                .background {
+                    RoundedRectangle(cornerRadius: 9)
+                        .fill(selected ? FilmDesk.accent.opacity(focused ? 0.20 : 0.12) : .primary.opacity(hovering ? 0.05 : 0))
+                }
+                .overlay(alignment: .leading) {
+                    if selected {
+                        Capsule().fill(FilmDesk.accent).frame(width: 3, height: 31)
+                    }
+                }.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).focusable(false)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .onHover { hovering = $0 }
+        .contextMenu {
+            if let path = job.videoPaths.first { Button(tr("showFinder")) { store.reveal(path) } }
+            Button(tr("removeFromQueue")) { store.remove(job) }.disabled(store.working || job.busy)
+        }
+    }
+}
+
 struct QueueRow: View {
     @EnvironmentObject var store: WorkspaceStore
     let job: MovieJobSnapshot
@@ -258,17 +386,26 @@ struct QueueRow: View {
     var body: some View {
         HStack(spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 4).fill(FilmDesk.ink.opacity(0.10))
+                RoundedRectangle(cornerRadius: 4).fill(FilmDesk.accent.opacity(0.09))
                 if let artwork, let url = store.artworkPaths[store.artworkKey(artwork, jobID: job.jobID)] {
                     CachedArtwork(url: url, maximumPixelSize: 120, posterCrop: artwork["source"].stringValue != "local", fill: true)
                 } else { Image(systemName: "film").foregroundStyle(.secondary) }
-            }.frame(width: 34, height: 47).clipShape(RoundedRectangle(cornerRadius: 4))
+            }.frame(width: 36, height: 51).clipShape(RoundedRectangle(cornerRadius: 5))
+                .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(FilmDesk.line) }
             VStack(alignment: .leading, spacing: 4) {
+                Text(store.displayTitle(for: job)).font(.body.weight(.semibold)).lineLimit(1)
                 Text(store.value("id", job: job).isEmpty ? tr("unknownID") : store.value("id", job: job))
-                    .font(.system(.caption, design: .monospaced).weight(.semibold))
-                Text(store.displayTitle(for: job))
-                    .font(.callout.weight(.medium)).lineLimit(1)
-                Text(store.status(job)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 4) {
+                    if job.localNfoSaveBlocked || job.hasFailedSources || store.hasLowResolutionCover(job) || ["SaveFailed", "Conflict"].contains(job.saveState) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(FilmDesk.amber)
+                    } else if job.hasUnsavedChanges || store.drafts[job.jobID]?.isEmpty == false {
+                        Image(systemName: "pencil.circle.fill").foregroundStyle(FilmDesk.amber)
+                    } else if job.saveState == "Completed" {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(FilmDesk.accent)
+                    }
+                    Text(store.status(job)).lineLimit(1)
+                }.font(.caption).foregroundStyle(.secondary)
             }
         }.padding(.vertical, 4).help(job.videoPaths.joined(separator: "\n"))
         .modifier(ArtworkReadLifetime(artwork: artwork, job: job, scope: "queue"))
@@ -277,17 +414,21 @@ struct QueueRow: View {
 
 struct SaveInspector: View {
     @EnvironmentObject var store: WorkspaceStore
+    @Environment(\.colorScheme) private var colorScheme
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "slider.horizontal.3").foregroundStyle(FilmDesk.accent)
                 Text(tr("saveSettings")).font(.title3.weight(.semibold))
-                Text(String(format: tr("actionScope." + store.actionTargetScope), store.actionTargetCount))
-                    .font(.caption).foregroundStyle(.secondary)
-            }.padding(16)
+                Spacer()
+                Button { store.inspectorVisible = false } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help(tr("close")).accessibilityLabel(tr("close"))
+            }.padding(.horizontal, 17).frame(height: 56)
+            Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        sectionLabel("output")
+                    VStack(alignment: .leading, spacing: 14) {
+                        sectionLabel("output", symbol: "square.stack")
                         Toggle(tr("nfoOutput"), isOn: $store.writeNfo)
                         Toggle(tr("posterOutput"), isOn: $store.writePoster).disabled(!store.supportsArtwork)
                         Toggle(tr("fanartOutput"), isOn: $store.writeFanart).disabled(!store.supportsArtwork)
@@ -298,12 +439,14 @@ struct SaveInspector: View {
                     }
                     Divider()
                     VStack(alignment: .leading, spacing: 8) {
-                        sectionLabel("location")
+                        sectionLabel("location", symbol: "folder")
                         Picker(tr("destinationMode"), selection: $store.targetMode) {
                             Text(tr("originalLocation")).tag("VideoDirectory")
                             Text(tr("sourceNumberFolder")).tag("SourceNumberFolder").disabled(!store.supportsOrganization)
                             Text(tr("customNumberFolder")).tag("CustomRootNumberFolder").disabled(!store.supportsOrganization)
                         }.labelsHidden()
+                            // NSPopUpButton can keep its old title color across a live theme switch.
+                            .id(colorScheme)
                         if store.targetMode == "CustomRootNumberFolder" {
                             Button(tr("chooseOrganizationRoot")) { store.chooseOrganizationRoot() }
                             Text(store.customRootDirectory.isEmpty ? tr("chooseRootRequired") : store.customRootDirectory).font(.caption).textSelection(.enabled)
@@ -327,16 +470,35 @@ struct SaveInspector: View {
                     }
                     if !store.recoveryWarnings.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            sectionLabel("recoveryRequired")
+                            sectionLabel("recoveryRequired", symbol: "exclamationmark.triangle")
                             ForEach(store.recoveryWarnings, id: \.self) { Text($0).font(.caption).foregroundStyle(.orange).textSelection(.enabled) }
                         }
                     }
-                }.toggleStyle(.checkbox).controlSize(.small).font(.callout).padding(.horizontal, 16).padding(.vertical, 10)
+                }.toggleStyle(.checkbox).font(.body).padding(18).frame(maxWidth: .infinity, alignment: .leading)
                     .disabled(store.working || store.statusUnconfirmed)
             }
-        }.frame(maxHeight: .infinity).background(FilmDesk.surface)
+            Divider()
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(format: tr("actionScope." + store.actionTargetScope), store.actionTargetCount))
+                    .font(.callout.weight(.medium))
+                if store.selectedOutputCount == 0 {
+                    Label(tr("selectOutput"), systemImage: "exclamationmark.triangle").foregroundStyle(FilmDesk.amber)
+                } else if store.skipSavePreview {
+                    Label(tr("skipSavePreview"), systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(FilmDesk.amber).help(tr("skipSavePreviewHelp"))
+                } else {
+                    Text(String(format: tr("outputSummary"), store.selectedOutputCount)).foregroundStyle(.secondary)
+                }
+            }.font(.caption).padding(.horizontal, 18).frame(maxWidth: .infinity, minHeight: 57, alignment: .leading)
+                .background(FilmDesk.surface)
+        }.frame(maxHeight: .infinity).background(FilmDesk.inset)
     }
-    private func sectionLabel(_ key: String) -> some View { Text(tr(key)).font(.headline) }
+    private func sectionLabel(_ key: String, symbol: String) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol).foregroundStyle(FilmDesk.accent)
+            Text(tr(key)).font(.headline)
+        }
+    }
 }
 
 private struct TransactionRecoveryView: View {

@@ -6,17 +6,91 @@ import WorkerKit
 import NativeBridgeKit
 #endif
 
+// Only the status bar observes high-frequency byte updates. Each movie's
+// copy, destination verification and source verification have distinct totals.
+@MainActor final class TransferMeter: ObservableObject {
+    struct Reading: Equatable {
+        let done: Int
+        let total: Int
+        var fraction: Double { Double(done) / Double(total) }
+    }
+    @Published private(set) var reading: Reading?
+    func update(phase: String = "", details: JSONValue = .null) {
+        let total = details["totalBytes"].intValue
+        let measured = ["copyingmovie", "verifyingmovie", "verifyingsource"].contains(phase)
+        let next = measured && total > 0 ? Reading(done: details["completedBytes"].intValue, total: total) : nil
+        if reading != next { reading = next }
+    }
+}
+
+// A finish notification can arrive while operations.get is still returning
+// an earlier "running" snapshot. Keep one wake-up for this waiter's lifetime,
+// never the result payload or a completed operation ID.
+@MainActor final class OperationPollDelay {
+    private var timer: Task<Void, Error>?
+    private var interrupted = false
+    var isWaiting: Bool { timer != nil }
+
+    func wake() {
+        interrupted = true
+        timer?.cancel()
+    }
+
+    func pause(for fallback: Duration) async throws {
+        try Task.checkCancellation()
+        defer { interrupted = false; timer = nil }
+        guard !interrupted else { return }
+        let delay = Task { try await Task.sleep(for: fallback) }
+        timer = delay
+        await withTaskCancellationHandler {
+            _ = try? await delay.value
+        } onCancel: { delay.cancel() }
+        try Task.checkCancellation()
+    }
+}
+
+struct MovieHeading: Equatable {
+    let id: String
+    let title: String
+}
+
 @MainActor final class WorkspaceStore: ObservableObject {
     weak var workspaceWindow: NSWindow?
     @Published private(set) var workspaceSheetPresented = false
-    @Published var jobs: [MovieJobSnapshot] = []
+    // SwiftUI can ask for the same projections many times per keystroke,
+    // thumbnail or progress update. Keep only this snapshot and current filter.
+    private struct QueueCache {
+        var positions: [String: Int]?
+        var filenames: [String: [String]] = [:]
+        var categories: [QueueCategory: [MovieJobSnapshot]] = [:]
+        var filtered: [MovieJobSnapshot]?
+        var unsaved: Int?
+        var batch: BatchScope?
+        var hiddenChecks: Int?
+        mutating func invalidateFilter() {
+            filtered = nil
+            hiddenChecks = nil
+        }
+    }
+    private struct BatchScope {
+        let jobs: [MovieJobSnapshot]
+        let idle: Bool
+        let identified: Bool
+        let linked: Bool
+    }
+    private var queueCache = QueueCache()
+    @Published var jobs: [MovieJobSnapshot] = [] {
+        didSet { queueCache = QueueCache() }
+    }
     @Published private(set) var selectedID: String? { didSet { if let selectedID, navigationSelection != [selectedID] { navigationSelection = [selectedID] } } }
     @Published var navigationSelection: Set<String> = []
     private var pendingQueueSelection: Set<String>?
     private var queueUpdateScheduled = false
     private var queueUpdateGeneration = 0
     var queueNavigationSelection: Set<String> { pendingQueueSelection ?? navigationSelection }
-    @Published var checkedJobIDs: Set<String> = []
+    @Published var checkedJobIDs: Set<String> = [] {
+        didSet { queueCache.batch = nil; queueCache.hiddenChecks = nil }
+    }
     @Published private(set) var showingBatchOverview = false
     @Published var capabilities: JSONValue = .null
     @Published var sourceMode = "libredmm" { didSet { persistWorkspacePreferences() } }
@@ -44,7 +118,17 @@ import NativeBridgeKit
     @Published var targetMode = "VideoDirectory" { didSet { saveConfigurationChanged(targetMode != oldValue) } }
     @Published var renameVideo = false { didSet { saveConfigurationChanged(renameVideo != oldValue) } }
     @Published var customRootDirectory = "" { didSet { saveConfigurationChanged(customRootDirectory != oldValue) } }
-    @Published var operationResults: [JSONValue] = []
+    // Reopening a receipt must not relabel its files with a later draft.
+    // Retain only the identifying text, never the full job or its artwork.
+    private(set) var resultHeadings: [String: MovieHeading] = [:]
+    @Published private(set) var operationResults: [JSONValue] = [] {
+        didSet {
+            resultHeadings = operationResults.reduce(into: [:]) { headings, row in
+                let key = row["jobId"].stringValue
+                headings[key] = reviewedHeading(key)
+            }
+        }
+    }
     @Published var operationWarnings: [String] = []
     @Published var operationCleanupIssues: [JSONValue] = []
     @Published var showingResults = false
@@ -52,7 +136,14 @@ import NativeBridgeKit
     @Published var showingParts = false
     @Published var partsReviewIDs: [String] = []
     private var pendingPartsPreviewIDs: [String]?
-    @Published var drafts: [String: [String: String]] = [:]
+    @Published var drafts: [String: [String: String]] = [:] {
+        didSet {
+            queueCache.unsaved = nil
+            queueCache.batch = nil
+            queueCache.categories[.pending] = nil
+            queueCache.invalidateFilter()
+        }
+    }
     @Published var appearance = "system"
     @Published var language = "system"
     @Published var logRoot: String?
@@ -65,10 +156,22 @@ import NativeBridgeKit
     @Published var statusUnconfirmed = false
     @Published private(set) var engineProcessExited = false
     @Published private(set) var engineExitCode: Int?
-    @Published var phase = ""
+    let transferMeter = TransferMeter()
+    @Published var phase = "" {
+        didSet { if phase != oldValue { transferMeter.update() } }
+    }
     @Published var currentJobIndex = 0
     @Published var totalOperationJobs = 0
-    @Published var operationID: String?
+    @Published var operationID: String? {
+        didSet {
+            if oldValue != operationID {
+                transferMeter.update()
+                if currentJobIndex != 0 { currentJobIndex = 0 }
+                if totalOperationJobs != 0 { totalOperationJobs = 0 }
+            }
+        }
+    }
+    private var pollDelays: [String: OperationPollDelay] = [:]
     @Published var errorMessage: String?
     @Published var errorDetails = ""
     @Published var recoveryWarnings: [String] = []
@@ -84,8 +187,8 @@ import NativeBridgeKit
     @Published var savedOutputs: [String] = []
     @Published private var resultSummary: LocalizedStatusMessage?
     var resultMessage: String? { resultSummary?.resolved(using: tr) }
-    @Published var searchText = ""
-    @Published var queueCategory: QueueCategory = .all
+    @Published var searchText = "" { didSet { queueCache.invalidateFilter() } }
+    @Published var queueCategory: QueueCategory = .all { didSet { queueCache.invalidateFilter() } }
     @Published var importRecursively = true { didSet { persistWorkspacePreferences() } }
     @Published private(set) var discoveryReview: InputDiscoveryReview?
     @Published private(set) var discoveryErrorMessage: String?
@@ -121,7 +224,12 @@ import NativeBridgeKit
     private var artworkReleaseTail: Task<Void, Never>?
     private let viewerReaderID = UUID()
     @Published var artworkErrors: [String: String] = [:]
-    @Published var artworkLowResolution: Set<String> = []
+    @Published var artworkLowResolution: Set<String> = [] {
+        didSet {
+            queueCache.categories[.issues] = nil
+            if queueCategory == .issues { queueCache.invalidateFilter() }
+        }
+    }
     @Published private(set) var artworkLoadGeneration = 0
     private var pendingTrashToken: String?
     private var trashRecycleInFlight = false
@@ -155,7 +263,6 @@ import NativeBridgeKit
     private var imageRequests: [UUID: ArtworkRequest] = [:]
     private var artworkRequestOwners: [String: UUID] = [:]
     private var textSessions: [String: NativeTextSession] = [:]
-    private var jobLabels: [String: String] = [:]
     private let defaults: UserDefaults
     private var restoringPreferences = true
     static let workspacePreferencesKey = "workspacePreferences.v1"
@@ -208,10 +315,29 @@ import NativeBridgeKit
         ], forKey: Self.workspacePreferencesKey)
     }
 
-    var checkedJobs: [MovieJobSnapshot] { jobs.filter { checkedJobIDs.contains($0.jobID) } }
+    private func position(of id: String) -> Int? {
+        if queueCache.positions == nil {
+            queueCache.positions = Dictionary(jobs.enumerated().map { ($0.element.jobID, $0.offset) },
+                                              uniquingKeysWith: { first, _ in first })
+        }
+        return queueCache.positions?[id]
+    }
+    func jobWithID(_ id: String) -> MovieJobSnapshot? { position(of: id).map { jobs[$0] } }
+    private func hasMovieID(_ job: MovieJobSnapshot) -> Bool {
+        !value("id", job: job).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    private var batchScope: BatchScope {
+        if let batch = queueCache.batch { return batch }
+        let checked = jobs.filter { checkedJobIDs.contains($0.jobID) }
+        let batch = BatchScope(jobs: checked, idle: !checked.contains(where: \.busy),
+                               identified: checked.allSatisfy(hasMovieID), linked: !checked.contains(where: \.lookupOnly))
+        queueCache.batch = batch
+        return batch
+    }
+    var checkedJobs: [MovieJobSnapshot] { batchScope.jobs }
     var actionTargetScope: String { showingBatchOverview ? "checked" : "current" }
     var actionTargetJobs: [MovieJobSnapshot] { showingBatchOverview ? checkedJobs : selectedJob.map { [$0] } ?? [] }
-    var actionTargetCount: Int { actionTargetJobs.count }
+    var actionTargetCount: Int { showingBatchOverview ? checkedJobs.count : (selectedJob == nil ? 0 : 1) }
     var queryActionLabel: String { showingBatchOverview ? String(format: tr("queryAction.checked"), actionTargetCount) : tr("searchMetadata") }
     var saveActionLabel: String {
         if showingBatchOverview { return String(format: tr(skipSavePreview ? "saveActionCount" : "batchPreviewCount"), actionTargetCount) }
@@ -227,17 +353,21 @@ import NativeBridgeKit
     }
     private var canUseActionTargets: Bool {
         ready && !working && !statusUnconfirmed && discoveryReview == nil && !workspaceHasModalReview &&
-        !actionTargetJobs.isEmpty && actionTargetJobs.allSatisfy { !$0.busy }
+        (showingBatchOverview ? !checkedJobs.isEmpty && batchScope.idle : selectedJob?.busy == false)
     }
     var canSearchActionTargets: Bool {
-        canUseActionTargets && actionTargetJobs.allSatisfy { !value("id", job: $0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        canUseActionTargets && (showingBatchOverview ? batchScope.identified : selectedJob.map(hasMovieID) == true)
     }
     var canOpenBrowser: Bool {
         ready && !working && !statusUnconfirmed && discoveryReview == nil && !workspaceHasModalReview &&
         !showingBatchOverview && capabilities["manualBrowserImport"].boolValue && queueNavigationSelection.count == 1 &&
-        jobs.contains { queueNavigationSelection.contains($0.jobID) && !$0.busy && !value("id", job: $0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        queueNavigationSelection.first.flatMap(jobWithID).map { !$0.busy && hasMovieID($0) } == true
     }
-    var canPreviewActionTargets: Bool { canUseActionTargets && !actionTargetJobs.contains(where: \.lookupOnly) && (actionTargetCount == 1 || supportsBatch) }
+    var selectedOutputCount: Int { [writeNfo, writePoster, writeFanart, writeSamples].filter { $0 }.count }
+    var canPreviewActionTargets: Bool {
+        canUseActionTargets && selectedOutputCount > 0 && (showingBatchOverview ? batchScope.linked : selectedJob?.lookupOnly == false) &&
+        (actionTargetCount == 1 || supportsBatch)
+    }
     var canClearQueue: Bool {
         ready && !working && !hasPendingArtworkSelections && !statusUnconfirmed && operationID == nil && discoveryReview == nil && !jobs.isEmpty && jobs.allSatisfy { !$0.busy } &&
         !workspaceHasModalReview && pendingTrashToken == nil && !trashRecycleInFlight && !artworkTrashFlowActive
@@ -245,19 +375,41 @@ import NativeBridgeKit
     var canImportFiles: Bool { ready && !working && !statusUnconfirmed && discoveryReview == nil && !workspaceHasModalReview && capabilities["discoverInputs"].boolValue }
     var supportsArtwork: Bool { capabilities["writeArtwork"].boolValue }
     var supportsOrganization: Bool { capabilities["organizeVideo"].boolValue }
-    var canReviewParts: Bool { capabilities["confirmParts"].boolValue && !working && !statusUnconfirmed && checkedJobs.count > 1 }
+    var canReviewParts: Bool { capabilities["confirmParts"].boolValue && selectedOutputCount > 0 && !working && !statusUnconfirmed && checkedJobs.count > 1 }
     var supportsBatch: Bool { capabilities["batchSave"].boolValue }
-    var selectedJob: MovieJobSnapshot? { jobs.first { $0.jobID == selectedID } }
+    var selectedJob: MovieJobSnapshot? { selectedID.flatMap(jobWithID) }
+    var isFiltering: Bool { queueCategory != .all || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var visibleJobs: [MovieJobSnapshot] {
+        if let filtered = queueCache.filtered { return filtered }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let category = categoryJobs(queueCategory)
         guard !query.isEmpty else { return category }
-        return category.filter { job in
-            let fields = [job.metadata["id"].stringValue, value("id", job: job), value("title", job: job)]
-            return fields.contains { $0.localizedCaseInsensitiveContains(query) } || job.videoPaths.contains {
-                URL(fileURLWithPath: $0).lastPathComponent.localizedCaseInsensitiveContains(query)
+        let filtered = category.filter { job in
+            let edits = drafts[job.jobID]
+            // Retain the on-disk ID as a search alias while the title tracks edits.
+            if job.metadata["id"].stringValue.localizedCaseInsensitiveContains(query) ||
+                edits?["id"]?.localizedCaseInsensitiveContains(query) == true ||
+                (edits?["title"] ?? job.metadata["title"].stringValue).localizedCaseInsensitiveContains(query) { return true }
+            if queueCache.filenames[job.jobID] == nil {
+                queueCache.filenames[job.jobID] = job.videoPaths.map { URL(fileURLWithPath: $0, isDirectory: false).lastPathComponent }
             }
+            return queueCache.filenames[job.jobID]?.contains { $0.localizedCaseInsensitiveContains(query) } == true
         }
+        queueCache.filtered = filtered
+        return filtered
+    }
+    var hiddenCheckedCount: Int {
+        guard isFiltering else { return 0 }
+        if let count = queueCache.hiddenChecks { return count }
+        let visibleChecked = visibleJobs.reduce(0) { $0 + (checkedJobIDs.contains($1.jobID) ? 1 : 0) }
+        let count = checkedJobs.count - visibleChecked
+        queueCache.hiddenChecks = count
+        return count
+    }
+    func checkVisibleOnly() {
+        guard showingBatchOverview, ready, !working, !statusUnconfirmed, !workspaceHasModalReview,
+              !visibleJobs.isEmpty else { return }
+        checkedJobIDs = Set(visibleJobs.map(\.jobID))
     }
     func hasLowResolutionCover(_ job: MovieJobSnapshot) -> Bool {
         job.coverQuality["state"].stringValue == "lowResolution" || job.artwork.contains {
@@ -266,11 +418,22 @@ import NativeBridgeKit
     }
     func categoryJobs(_ category: QueueCategory) -> [MovieJobSnapshot] {
         if category == .all { return jobs }
-        return jobs.filter { QueueReviewPolicy.matches($0, category: category, hasDraft: !(drafts[$0.jobID] ?? [:]).isEmpty, knownLowResolution: hasLowResolutionCover($0)) }
+        if let cached = queueCache.categories[category] { return cached }
+        let matches = jobs.filter {
+            QueueReviewPolicy.matches($0, category: category, hasDraft: drafts[$0.jobID]?.isEmpty == false,
+                                      knownLowResolution: category == .issues && hasLowResolutionCover($0))
+        }
+        queueCache.categories[category] = matches
+        return matches
     }
     func selectCategory(_ category: QueueCategory) { checkedJobIDs = Set(categoryJobs(category).map(\.jobID)) }
     func selectRecognized() { checkedJobIDs = QueueReviewPolicy.recognizedIDs(jobs) }
-    var unsavedCount: Int { jobs.filter { $0.hasUnsavedChanges || !(drafts[$0.jobID] ?? [:]).isEmpty }.count }
+    var unsavedCount: Int {
+        if let cached = queueCache.unsaved { return cached }
+        let count = jobs.reduce(0) { $0 + ($1.hasUnsavedChanges || drafts[$1.jobID]?.isEmpty == false ? 1 : 0) }
+        queueCache.unsaved = count
+        return count
+    }
     var canAct: Bool { ready && !working && !statusUnconfirmed && discoveryReview == nil && selectedJob != nil && selectedJob?.busy != true }
     var canRetrySources: Bool { canAct && !workspaceHasModalReview && !showingBatchOverview && selectedJob?.hasFailedSources == true }
     var canRetryEngineStart: Bool {
@@ -542,18 +705,29 @@ import NativeBridgeKit
                 engineExitCode = params["exitCode"].intValue
             }
             operationProgress.removeAll()
+            for delay in pollDelays.values { delay.wake() }
+            transferMeter.update()
             statusUnconfirmed = statusUnconfirmed || startupCompleted || working || operationID != nil
             ready = false; working = false; preview = nil
             confirmedSavePlanID = nil
             errorMessage = tr(engineProcessExited ? "engineExited" : "workerUnavailable"); return
         }
         guard let progress = operationProgress.receive(method: method, params: params, protecting: operationID) else { return }
-        if progress["operationId"].stringValue == operationID { applyOperationProgress(progress) }
+        let id = progress["operationId"].stringValue
+        if method == "operation.finished" {
+            // Wake only this operation. The next operations.get remains the
+            // authority for every result, even if an event is late or lost.
+            pollDelays[id]?.wake()
+        } else if id == operationID { applyOperationProgress(progress) }
     }
     private func applyOperationProgress(_ event: JSONValue) {
-        phase = event["phase"].stringValue.lowercased()
-        if event["details"]["currentIndex"].intValue > 0 { currentJobIndex = event["details"]["currentIndex"].intValue }
-        if event["details"]["totalJobs"].intValue > 0 { totalOperationJobs = event["details"]["totalJobs"].intValue }
+        let nextPhase = event["phase"].stringValue.lowercased()
+        if phase != nextPhase { phase = nextPhase }
+        let details = event["details"]
+        let index = details["currentIndex"].intValue, total = details["totalJobs"].intValue
+        if index > 0 && currentJobIndex != index { currentJobIndex = index }
+        if total > 0 && totalOperationJobs != total { totalOperationJobs = total }
+        transferMeter.update(phase: phase, details: details)
     }
     func refresh() async throws {
         let snapshot = try await worker.request("workspace.getSnapshot")
@@ -561,12 +735,11 @@ import NativeBridgeKit
     }
     private func applySnapshot(_ snapshot: JSONValue, preserveEmptySelection: Bool = false) {
         let refreshed = snapshot["jobs"].arrayValue.map(MovieJobSnapshot.init)
-        let previousByID = Dictionary(jobs.map { ($0.jobID, $0) }, uniquingKeysWith: { _, last in last })
         let available = Set(refreshed.map(\.jobID))
         for previous in jobs where !available.contains(previous.jobID) {
             invalidateArtworkCache(jobID: previous.jobID, previous: previous)
         }
-        for job in refreshed { reconcileReviewState(job, previous: previousByID[job.jobID]) }
+        for job in refreshed { reconcileReviewState(job, previous: jobWithID(job.jobID)) }
         // Even an unchanged job list must retire orphaned drafts and undo stacks.
         retireReviewState(keeping: available)
         if jobs != refreshed { jobs = refreshed }
@@ -602,7 +775,6 @@ import NativeBridgeKit
         }
         let retainedDrafts = drafts.filter { available.contains($0.key) }
         if drafts != retainedDrafts { drafts = retainedDrafts }
-        jobLabels = jobLabels.filter { available.contains($0.key) }
         let retainedSources = artworkSourceByJob.filter { available.contains($0.key) }
         if artworkSourceByJob != retainedSources { artworkSourceByJob = retainedSources }
     }
@@ -611,7 +783,8 @@ import NativeBridgeKit
         applyNavigation(ids)
     }
     private func singleNavigation(_ ids: Set<String>) -> Set<String> {
-        jobs.first(where: { ids.contains($0.jobID) }).map { Set([$0.jobID]) } ?? []
+        guard let index = ids.compactMap(position(of:)).min() else { return [] }
+        return [jobs[index].jobID]
     }
     private func applyNavigation(_ requested: Set<String>, editingCommitted: Bool = false) {
         let ids = singleNavigation(requested)
@@ -623,7 +796,7 @@ import NativeBridgeKit
         if navigationSelection != ids { navigationSelection = ids }
         if selectedID != nextSelectedID { selectedID = nextSelectedID }
     }
-    var allMoviesChecked: Bool { !jobs.isEmpty && Set(jobs.map(\.jobID)).isSubset(of: checkedJobIDs) }
+    var allMoviesChecked: Bool { !jobs.isEmpty && checkedJobs.count == jobs.count }
     func toggleAllChecks() { setAllChecks(!allMoviesChecked) }
     func setAllChecks(_ checked: Bool) {
         guard ready, !working, !statusUnconfirmed else { return }
@@ -637,13 +810,22 @@ import NativeBridgeKit
         guard commitEditing() else { return }
         showingBatchOverview = false
     }
+    func moveQueueSelection(by offset: Int) {
+        guard !showingBatchOverview, offset == -1 || offset == 1 else { return }
+        let rows = visibleJobs
+        guard !rows.isEmpty else { return }
+        let current = queueNavigationSelection.first
+        let index: Int
+        if !isFiltering, let current, let position = position(of: current) { index = position }
+        else { index = rows.firstIndex { $0.jobID == current } ?? (offset > 0 ? -1 : rows.count) }
+        let next = min(rows.count - 1, max(0, index + offset))
+        selectQueueNavigation([rows[next].jobID])
+    }
     func selectQueueNavigation(_ requested: Set<String>) {
         guard !showingBatchOverview else { return }
         let ids = singleNavigation(requested)
-        // Native List can report the current selection during a view update.
         // A no-op must not publish changes or clear an implicit current review.
         guard ids != queueNavigationSelection else { return }
-        // SwiftUI may clear a List's selection when its row is filtered out.
         // Filtering must retain the current review and all batch checkmarks.
         if ids.isEmpty, !queueNavigationSelection.isEmpty, queueNavigationSelection.isDisjoint(with: Set(visibleJobs.map(\.jobID))) { return }
         pendingQueueSelection = ids
@@ -663,12 +845,12 @@ import NativeBridgeKit
         queueUpdateScheduled = false
         pendingQueueSelection = nil
     }
-    // Commands flush before capturing job IDs; native List callbacks only enqueue.
+    // Commands flush before capturing job IDs. Repeated arrows enqueue only the last selection.
     // The commit dependency also lets the rejection policy be tested without a
     // fake system key window or a replacement NSApplication implementation.
     @discardableResult func flushPendingQueueUpdates(commit: (() -> Bool)? = nil) -> Bool {
         guard let requested = pendingQueueSelection else { return true }
-        let ids = requested.intersection(jobs.map(\.jobID))
+        let ids = singleNavigation(requested)
         invalidatePendingQueueUpdates()
         guard ids != navigationSelection else { return true }
         guard commit?() ?? commitEditing() else {
@@ -679,7 +861,7 @@ import NativeBridgeKit
         return true
     }
     func setChecked(_ jobID: String, checked: Bool) {
-        guard ready, !working, !statusUnconfirmed, jobs.contains(where: { $0.jobID == jobID }) else { return }
+        guard ready, !working, !statusUnconfirmed, position(of: jobID) != nil else { return }
         if checked { checkedJobIDs.insert(jobID) }
         else { checkedJobIDs.remove(jobID) }
     }
@@ -713,10 +895,13 @@ import NativeBridgeKit
         pendingPartsPreviewIDs = nil
         makePreview(orderedJobIDs: ids, confirmedParts: true)
     }
-    func jobLabel(_ jobID: String) -> String { jobLabels[jobID] ?? tr("unknownID") }
+    func jobLabel(_ jobID: String) -> String {
+        guard let job = jobWithID(jobID) else { return tr("unknownID") }
+        return [job.metadata["id"].stringValue, job.metadata["title"].stringValue].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
     func update(_ snapshot: JSONValue) {
         let job = MovieJobSnapshot(snapshot)
-        let index = jobs.firstIndex(where: { $0.jobID == job.jobID })
+        let index = position(of: job.jobID)
         let previous = index.map { jobs[$0] }
         reconcileReviewState(job, previous: previous)
         if let index {
@@ -724,29 +909,38 @@ import NativeBridgeKit
         } else { jobs.append(job) }
     }
     private func reconcileReviewState(_ job: MovieJobSnapshot, previous: MovieJobSnapshot?) {
-        if let previous, previous.reviewRevision != job.reviewRevision || previous.artwork != job.artwork {
+        if let previous, !previous.artwork.isEmpty,
+           previous.reviewRevision != job.reviewRevision || previous.artwork != job.artwork {
+            let previousContent = Dictionary(previous.artwork.map { ($0.artworkIdentity, $0["contentKey"].stringValue) },
+                                             uniquingKeysWith: { first, _ in first })
             let retained = Set(job.artwork.filter { art in
                 let content = art["contentKey"].stringValue
-                return !content.isEmpty && previous.artwork.contains { $0["artworkId"] == art["artworkId"] && $0["contentKey"].stringValue == content }
+                return !content.isEmpty && previousContent[art.artworkIdentity] == content
             }.map { artworkKey($0, jobID: job.jobID) })
             invalidateArtworkCache(jobID: job.jobID, retaining: retained, previous: previous)
         }
         reconcileArtworkSource(job)
-        jobLabels[job.jobID] = [job.metadata["id"].stringValue, job.metadata["title"].stringValue].filter { !$0.isEmpty }.joined(separator: " · ")
     }
     private func invalidateArtworkCache(jobID: String, retaining keys: Set<String> = [], previous indexedPrevious: MovieJobSnapshot? = nil) {
-        let previous = indexedPrevious ?? jobs.first(where: { $0.jobID == jobID })
-        let retainedRequests = Set((previous?.artwork ?? []).filter { keys.contains(artworkKey($0, jobID: jobID)) }
-            .map { artworkRequestKey($0, job: previous!) })
+        var retainedRequests = Set<String>()
+        if !keys.isEmpty, let previous = indexedPrevious ?? jobWithID(jobID) {
+            for art in previous.artwork where keys.contains(artworkKey(art, jobID: jobID)) {
+                retainedRequests.insert(artworkRequestKey(art, job: previous))
+            }
+        }
         for request in imageRequests.values where request.jobID == jobID && !retainedRequests.contains(request.key) { cancelArtworkRequest(request) }
         let prefix = jobID + "/"
         releaseArtworkLeases(for: Set(artworkLeaseIDs.keys.filter { $0.hasPrefix(prefix) && !keys.contains($0) }))
-        artworkPaths = artworkPaths.filter { !$0.key.hasPrefix(prefix) || keys.contains($0.key) }
-        artworkErrors = artworkErrors.filter { !$0.key.hasPrefix(prefix) || keys.contains($0.key) }
-        artworkDimensions = artworkDimensions.filter { !$0.key.hasPrefix(prefix) || keys.contains($0.key) }
-        artworkLowResolution = Set(artworkLowResolution.filter { !$0.hasPrefix(prefix) || keys.contains($0) })
-        artworkAccess = artworkAccess.filter { artworkPaths[$0.key] != nil }
-        artworkFileBytes = artworkFileBytes.filter { artworkPaths[$0.key] != nil }
+        func retired(_ key: String) -> Bool { key.hasPrefix(prefix) && !keys.contains(key) }
+        // Never publish four unchanged dictionaries for every refreshed job.
+        if artworkPaths.keys.contains(where: retired) {
+            artworkPaths = artworkPaths.filter { !retired($0.key) }
+            artworkAccess = artworkAccess.filter { artworkPaths[$0.key] != nil }
+            artworkFileBytes = artworkFileBytes.filter { artworkPaths[$0.key] != nil }
+        }
+        if artworkErrors.keys.contains(where: retired) { artworkErrors = artworkErrors.filter { !retired($0.key) } }
+        if artworkDimensions.keys.contains(where: retired) { artworkDimensions = artworkDimensions.filter { !retired($0.key) } }
+        if artworkLowResolution.contains(where: retired) { artworkLowResolution = artworkLowResolution.filter { !retired($0) } }
     }
     private func reconcileArtworkSource(_ job: MovieJobSnapshot) {
         if let selected = artworkSourceByJob[job.jobID], !ArtworkReviewPolicy.sources(job.artwork).contains(selected) { artworkSourceByJob.removeValue(forKey: job.jobID) }
@@ -754,19 +948,27 @@ import NativeBridgeKit
     func value(_ field: String, job: MovieJobSnapshot) -> String { drafts[job.jobID]?[field] ?? job.metadata[field].stringValue }
 
     func displayTitle(for job: MovieJobSnapshot) -> String {
-        let title = value("title", job: job)
+        displayTitle(for: job, id: value("id", job: job), title: value("title", job: job))
+    }
+
+    func reviewedHeading(_ jobID: String) -> MovieHeading {
+        guard let job = jobWithID(jobID) else { return MovieHeading(id: "", title: tr("unknownID")) }
+        let id = job.metadata["id"].stringValue
+        return MovieHeading(id: id, title: displayTitle(for: job, id: id, title: job.metadata["title"].stringValue))
+    }
+
+    private func displayTitle(for job: MovieJobSnapshot, id: String, title: String) -> String {
         if title.isEmpty {
-            return job.videoPaths.first.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent } ?? tr("untitledMovie")
+            return job.videoPaths.first.map { URL(fileURLWithPath: $0, isDirectory: false).deletingPathExtension().lastPathComponent } ?? tr("untitledMovie")
         }
         // Both workbench views already show the ID above the Jellyfin title.
-        let id = value("id", job: job)
         guard !id.isEmpty, let prefix = title.range(of: id + " · ", options: [.anchored, .caseInsensitive]) else { return title }
         let name = title[prefix.upperBound...].trimmingCharacters(in: .whitespaces)
         return name.isEmpty ? title : name
     }
 
     func edit(_ field: String, value: String, job: MovieJobSnapshot) {
-        let baseline = jobs.first(where: { $0.jobID == job.jobID })?.metadata[field].stringValue ?? job.metadata[field].stringValue
+        let baseline = jobWithID(job.jobID)?.metadata[field].stringValue ?? job.metadata[field].stringValue
         if value == baseline { drafts[job.jobID]?.removeValue(forKey: field) }
         else { drafts[job.jobID, default: [:]][field] = value }
         if preview?.jobIDs.contains(job.jobID) == true { previewStale = true }
@@ -793,7 +995,7 @@ import NativeBridgeKit
     }
     func flush(_ jobID: String) async throws {
         guard commitEditing() else { throw RPCFailure(code: -32602, message: tr("finishComposition")) }
-        guard let job = jobs.first(where: { $0.jobID == jobID }), let edits = drafts[jobID], !edits.isEmpty else { return }
+        guard let edits = drafts[jobID], !edits.isEmpty, let job = jobWithID(jobID) else { return }
         let result = try await worker.request("jobs.applyEdits", params: .object([
             "jobId": .string(jobID), "expectedReviewRevision": .number(Double(job.reviewRevision)),
             "edits": .object(edits.mapValues(JSONValue.string))
@@ -877,7 +1079,7 @@ import NativeBridgeKit
     }
 
     func attachVideo(to jobID: String) {
-        guard canAct, let job = jobs.first(where: { $0.jobID == jobID }), job.lookupOnly else { return }
+        guard canAct, let job = jobWithID(jobID), job.lookupOnly else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
         panel.title = tr("attachVideo")
@@ -887,7 +1089,7 @@ import NativeBridgeKit
                 guard let self else { return }
                 self.perform {
                     try await self.flush(jobID)
-                    guard let job = self.jobs.first(where: { $0.jobID == jobID }) else { return }
+                    guard let job = self.jobWithID(jobID) else { return }
                     let linked = try await self.worker.request("jobs.attachVideo", params: .object([
                         "jobId": .string(jobID), "expectedReviewRevision": .number(Double(job.reviewRevision)), "path": .string(path)]))
                     self.update(linked)
@@ -1039,15 +1241,20 @@ import NativeBridgeKit
         let result = try await self.worker.request(retry ? "jobs.retryFailedSources" : "jobs.search", params: .object(request))
         let completed = try await self.waitOperation(result)
         self.operationWarnings = completed["warnings"].arrayValue.map(\.stringValue)
-        self.operationResults = completed["jobResults"].arrayValue
-        self.operationHadProblems = self.operationResults.contains { $0["status"].stringValue != "Completed" } || !self.operationWarnings.isEmpty || ["partialFailure", "canceled"].contains(completed["outcome"].stringValue)
+        let results = completed["jobResults"].arrayValue
+        self.operationHadProblems = results.contains { $0["status"].stringValue != "Completed" } || !self.operationWarnings.isEmpty || ["partialFailure", "canceled"].contains(completed["outcome"].stringValue)
         self.resultSummary = LocalizedStatusMessage(self.operationHadProblems ? "queryPartial" : "queryFinished")
         if !self.operationWarnings.isEmpty { self.errorMessage = tr("queryPartial"); self.errorDetails = self.operationWarnings.joined(separator: "\n") }
-        if showResults && !self.operationResults.isEmpty { self.showingResults = true }
+        // Use the titles returned by the search. Keep the receipt even if the
+        // follow-up snapshot fails and only the previous titles are available.
+        defer {
+            self.operationResults = results
+            if showResults && !results.isEmpty { self.showingResults = true }
+        }
         try await self.refresh()
-        if self.operationResults.contains(where: { $0["status"].stringValue == "Completed" }) {
+        if results.contains(where: { $0["status"].stringValue == "Completed" }) {
             self.detailTab = "metadata"
-            for row in self.operationResults where row["status"].stringValue == "Completed" {
+            for row in results where row["status"].stringValue == "Completed" {
                 self.artworkSourceByJob.removeValue(forKey: row["jobId"].stringValue)
             }
         }
@@ -1064,10 +1271,10 @@ import NativeBridgeKit
         return matches.count == 1 ? matches[0] : ""
     }
     func selectReviewSource(_ source: String, jobID: String, metadataOnly: Bool = false) {
-        guard canAct, !workspaceHasModalReview, commitEditing(), let job = jobs.first(where: { $0.jobID == jobID }), job.reviewSources.contains(source) else { return }
+        guard canAct, !workspaceHasModalReview, commitEditing(), let job = jobWithID(jobID), job.reviewSources.contains(source) else { return }
         perform {
             try await self.flush(jobID)
-            guard let current = self.jobs.first(where: { $0.jobID == jobID }) else { return }
+            guard let current = self.jobWithID(jobID) else { return }
             let result = try await self.worker.request("jobs.selectSource", params: .object([
                 "jobId": .string(jobID), "expectedReviewRevision": .number(Double(current.reviewRevision)), "source": .string(source), "metadataOnly": .bool(metadataOnly)
             ]))
@@ -1087,7 +1294,7 @@ import NativeBridgeKit
             defer { if pendingArtworkSelections[key]?.token == token { pendingArtworkSelections.removeValue(forKey: key) } }
             do {
                 try await flush(jobID)
-                guard let job = jobs.first(where: { $0.jobID == jobID }), ready, !statusUnconfirmed else { return }
+                guard let job = jobWithID(jobID), ready, !statusUnconfirmed else { return }
                 update(try await mutation(job))
             } catch { artworkSelectionFailure = error; display(error); try? await refresh() }
         }
@@ -1095,7 +1302,7 @@ import NativeBridgeKit
     func selectArtwork(_ artwork: JSONValue, jobID: String, selected: Bool) {
         guard flushPendingQueueUpdates(), ready, !working, !statusUnconfirmed,
               discoveryReview == nil, !workspaceHasModalReview, commitEditing(),
-              jobs.contains(where: { $0.jobID == jobID && !$0.busy }) else { return }
+              jobWithID(jobID)?.busy == false else { return }
         enqueueArtworkReview(jobID: jobID, key: artworkKey(artwork, jobID: jobID), selected: selected) { job in
             try await self.worker.request("artwork.select", params: .object([
                 "jobId": .string(jobID), "expectedReviewRevision": .number(Double(job.reviewRevision)),
@@ -1121,7 +1328,7 @@ import NativeBridgeKit
     func selectArtworkSource(_ source: String, jobID: String, fromViewer: Bool = false) {
         guard flushPendingQueueUpdates(), ready, !working, !statusUnconfirmed, discoveryReview == nil,
               (!workspaceHasModalReview || fromViewer && showingImage), commitEditing(),
-              let job = jobs.first(where: { $0.jobID == jobID && !$0.busy }),
+              let job = jobWithID(jobID), !job.busy,
               source.isEmpty || ArtworkReviewPolicy.sources(job.artwork).contains(source) else { return }
         // Display filtering is immediate; its later acknowledgement must not
         // replace a newer filter chosen while the RPC was in flight.
@@ -1159,7 +1366,7 @@ import NativeBridgeKit
     func selectCandidate(_ candidate: JSONValue, jobID: String) {
         perform {
             try await self.flush(jobID)
-            guard let job = self.jobs.first(where: { $0.jobID == jobID }) else { return }
+            guard let job = self.jobWithID(jobID) else { return }
             let result = try await self.worker.request("jobs.selectCandidate", params: .object([
                 "jobId": .string(jobID), "expectedReviewRevision": .number(Double(job.reviewRevision)),
                 "field": candidate["field"], "source": candidate["source"]
@@ -1184,7 +1391,11 @@ import NativeBridgeKit
         guard !ids.isEmpty, Set(ids).isSubset(of: allowed) else { return }
         perform {
             for id in ids { try await self.flush(id) }
-            let revisions = Dictionary(uniqueKeysWithValues: self.jobs.filter { ids.contains($0.jobID) }.map { ($0.jobID, JSONValue.number(Double($0.reviewRevision))) })
+            var revisions: [String: JSONValue] = [:]
+            for id in ids {
+                guard let job = self.jobWithID(id) else { throw RPCFailure(code: -32602, message: tr("previewStale")) }
+                revisions[id] = .number(Double(job.reviewRevision))
+            }
             let options = self.saveOptionsPayload
             let response = try await self.worker.request("save.preview", params: .object([
                 "jobIds": .array(ids.map(JSONValue.string)), "expectedReviewRevisions": .object(revisions),
@@ -1240,7 +1451,9 @@ import NativeBridgeKit
         let id = response["operationId"].stringValue
         guard !id.isEmpty else { throw RPCFailure(code: -32603, message: "Engine did not return an operation identifier.") }
         operationID = id
-        defer { operationProgress.remove(id) }
+        let delay = OperationPollDelay()
+        pollDelays[id] = delay
+        defer { pollDelays.removeValue(forKey: id); operationProgress.remove(id) }
         if let event = operationProgress.progress(for: id) { applyOperationProgress(event) }
         while true {
             let status: JSONValue
@@ -1249,14 +1462,17 @@ import NativeBridgeKit
                 statusUnconfirmed = true // Preserve the known ID; never replay the operation.
                 throw missing
             }
-            phase = status["phase"].stringValue.lowercased()
+            let nextPhase = status["phase"].stringValue.lowercased()
+            if phase != nextPhase, (operationProgress.progress(for: id)?["sequence"].intValue ?? 0) <= status["sequence"].intValue {
+                phase = nextPhase
+            }
             switch status["status"].stringValue {
             case "completed": return status["result"]
             case "failed":
                 let error = status["error"]
                 throw RPCFailure(code: error["code"].intValue, message: error["message"].stringValue.isEmpty ? tr("operationFailed") : error["message"].stringValue, data: error["data"])
             case "canceled": throw RPCFailure(code: -32800, message: tr("operationCanceled"), data: .object(["reason": .string("CANCELED")]))
-            default: try await Task.sleep(for: .milliseconds(180))
+            default: try await delay.pause(for: .milliseconds(180))
             }
         }
     }
@@ -1415,11 +1631,13 @@ import NativeBridgeKit
                 // succeeded. Queue removal never calls artwork trash or save.
                 let removed = Set(ids)
                 invalidatePendingQueueUpdates()
-                for id in ids { invalidateArtworkCache(jobID: id) }
+                // The entire queue was acknowledged. Retire leases in one
+                // pass, including the URLs still held by detached decoders.
+                for request in imageRequests.values { cancelArtworkRequest(request) }
+                clearArtworkHistory()
                 jobs.removeAll { removed.contains($0.jobID) }
                 drafts = drafts.filter { !removed.contains($0.key) }
                 textSessions = textSessions.filter { !removed.contains($0.value.jobID) }
-                jobLabels = jobLabels.filter { !removed.contains($0.key) }
                 artworkSourceByJob = artworkSourceByJob.filter { !removed.contains($0.key) }
                 navigationSelection = []; selectedID = nil; checkedJobIDs.subtract(removed)
                 preview = nil; previewStale = false; confirmedSavePlanID = nil
@@ -1429,6 +1647,7 @@ import NativeBridgeKit
                 savedOutputs = []; operationResults = []; operationWarnings = []; operationCleanupIssues = []
                 operationProgress.removeAll()
                 operationHadProblems = false; errorMessage = nil; errorDetails = ""
+                await ArtworkThumbnailCache.shared.removeAll()
                 resultSummary = LocalizedStatusMessage("queueClearedCount", counts: [ids.count])
                 try await refresh()
             } catch { display(error); try? await refresh() }
@@ -1442,7 +1661,7 @@ import NativeBridgeKit
             self.artworkTrashFlowActive = true
             defer { self.artworkTrashFlowActive = false; self.resumeArtworkAfterTrash() }
             try await self.flush(jobID)
-            guard let job = self.jobs.first(where: { $0.jobID == jobID }) else { return }
+            guard let job = self.jobWithID(jobID) else { return }
             await self.cancelAllArtworkAndWait()
             let prepared = try await self.worker.request("artwork.prepareTrash", params: .object(["jobId": .string(jobID), "expectedReviewRevision": .number(Double(job.reviewRevision)), "artworkId": artwork["artworkId"]]))
             let token = prepared["trashToken"].stringValue
@@ -1480,11 +1699,14 @@ import NativeBridgeKit
             }
         }
     }
-    private func applyTrashResult(_ result: JSONValue) {
-        for snapshot in result["jobs"].arrayValue { update(snapshot) }
+    private func clearArtworkHistory() {
         releaseArtworkLeases(for: Set(artworkLeaseIDs.keys))
         artworkPaths.removeAll(); artworkDimensions.removeAll(); artworkErrors.removeAll(); artworkLowResolution.removeAll()
         artworkAccess.removeAll(); artworkFileBytes.removeAll()
+    }
+    private func applyTrashResult(_ result: JSONValue) {
+        for snapshot in result["jobs"].arrayValue { update(snapshot) }
+        clearArtworkHistory()
         pendingTrashToken = nil; previewStale = true
         operationWarnings = result["warnings"].arrayValue.map(\.stringValue)
         operationHadProblems = !operationWarnings.isEmpty
@@ -1508,7 +1730,7 @@ import NativeBridgeKit
     }
     func retryViewerArtwork(invalidatePublishedPreview: Bool = false) {
         guard ready, !working, !statusUnconfirmed, artworkReaders[viewerReaderID] != nil, viewerArtwork.indices.contains(viewerIndex),
-              let job = jobs.first(where: { $0.jobID == viewerJobID }),
+              let job = jobWithID(viewerJobID),
               let artwork = job.artwork.first(where: { $0["artworkId"] == viewerArtwork[viewerIndex]["artworkId"] }) else { return }
         let key = artworkRequestKey(artwork, job: job)
         for request in imageRequests.values where request.key == key { cancelArtworkRequest(request) }
@@ -1552,7 +1774,7 @@ import NativeBridgeKit
         return artworkKey(artwork, jobID: job.jobID) + "/" + (content.isEmpty ? "revision-\(job.reviewRevision)" : content)
     }
     private func isCurrentArtworkRequest(_ key: String, artworkID: JSONValue, jobID: String) -> Bool {
-        guard let job = jobs.first(where: { $0.jobID == jobID }), let art = job.artwork.first(where: { $0["artworkId"] == artworkID }) else { return false }
+        guard let job = jobWithID(jobID), let art = job.artwork.first(where: { $0["artworkId"] == artworkID }) else { return false }
         return artworkRequestKey(art, job: job) == key
     }
     private func cancelArtworkRequests(except jobIDs: Set<String>) {
@@ -1631,9 +1853,10 @@ import NativeBridgeKit
                 artworkReaders.count, artworkURLReaders.count, retiredArtworkLeases.values.reduce(0) { $0 + $1.count })
     }
     private func trimArtworkHistory() {
-        let history = historicalArtworkKeys.sorted { (artworkAccess[$0] ?? 0) < (artworkAccess[$1] ?? 0) }
+        let history = historicalArtworkKeys
         var count = history.count, bytes = history.reduce(0) { $0 + (artworkFileBytes[$1] ?? 0) }
-        for key in history {
+        guard count > artworkHistoryMaximumCount || bytes > artworkHistoryMaximumBytes else { return }
+        for key in history.sorted(by: { (artworkAccess[$0] ?? 0) < (artworkAccess[$1] ?? 0) }) {
             guard count > artworkHistoryMaximumCount || bytes > artworkHistoryMaximumBytes else { break }
             count -= 1; bytes -= artworkFileBytes[key] ?? 0
             releaseArtworkLeases(for: [key])
@@ -1658,7 +1881,7 @@ import NativeBridgeKit
     func loadArtwork(_ artwork: JSONValue, jobID: String, scope: String = "detail") {
         guard !artworkTrashFlowActive, pendingTrashToken == nil, !trashRecycleInFlight else { return }
         let id = artworkKey(artwork, jobID: jobID)
-        guard let job = jobs.first(where: { $0.jobID == jobID }),
+        guard let job = jobWithID(jobID),
               let current = job.artwork.first(where: { $0["artworkId"] == artwork["artworkId"] }) else { return }
         let taskKey = artworkRequestKey(current, job: job)
         if let cached = artworkPaths[id] {
@@ -1679,7 +1902,7 @@ import NativeBridgeKit
                                      usesLease: capabilities["artworkPreviewLeases"].boolValue)
         imageRequests[request.id] = request
         artworkRequestOwners[taskKey] = request.id
-        artworkErrors.removeValue(forKey: id)
+        if artworkErrors[id] != nil { artworkErrors.removeValue(forKey: id) }
         request.task = Task {
             var adoptedLease = false
             defer {
@@ -1702,13 +1925,16 @@ import NativeBridgeKit
                 request.operationID = operation.isEmpty ? nil : operation
                 var response = accepted
                 if !operation.isEmpty {
+                    let delay = OperationPollDelay()
+                    pollDelays[operation] = delay
+                    defer { pollDelays.removeValue(forKey: operation) }
                     while true {
                         try Task.checkCancellation()
                         let state = try await worker.request("operations.get", params: .object(["operationId": .string(operation)]))
                         if state["status"].stringValue == "completed" { response = state["result"]; break }
                         if state["status"].stringValue == "canceled" { throw CancellationError() }
                         if state["status"].stringValue == "failed" { throw RPCFailure(code: state["error"]["code"].intValue, message: state["error"]["message"].stringValue, data: state["error"]["data"]) }
-                        try await Task.sleep(for: .milliseconds(100))
+                        try await delay.pause(for: .milliseconds(100))
                     }
                 }
                 let url = URL(fileURLWithPath: response["path"].stringValue).resolvingSymlinksInPath().standardizedFileURL
@@ -1728,9 +1954,13 @@ import NativeBridgeKit
                 artworkPaths[id] = url
                 artworkFileBytes[id] = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
                 touchArtwork(id)
-                artworkErrors.removeValue(forKey: id)
-                artworkDimensions[id] = CGSize(width: response["width"].intValue, height: response["height"].intValue)
-                if response["isLowResolution"].boolValue { artworkLowResolution.insert(id) } else { artworkLowResolution.remove(id) }
+                if artworkErrors[id] != nil { artworkErrors.removeValue(forKey: id) }
+                let size = CGSize(width: response["width"].intValue, height: response["height"].intValue)
+                if artworkDimensions[id] != size { artworkDimensions[id] = size }
+                let low = response["isLowResolution"].boolValue
+                if low != artworkLowResolution.contains(id) {
+                    if low { artworkLowResolution.insert(id) } else { artworkLowResolution.remove(id) }
+                }
             } catch {
                 if Task.isCancelled || error is CancellationError {
                     if let operation = request.operationID { await finishArtworkCancellation(operation) }

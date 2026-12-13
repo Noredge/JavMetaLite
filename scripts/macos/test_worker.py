@@ -5,6 +5,7 @@ import http.server
 import json
 import os
 from pathlib import Path
+import plistlib
 import queue
 import struct
 import subprocess
@@ -268,6 +269,8 @@ class WorkerTests(unittest.TestCase):
         with Worker(self.temp.name, initialize=False, stderr_bytes=2 * 1024 * 1024) as worker:
             self.reason(worker.request('workspace.getSnapshot'), 'NOT_INITIALIZED')
             hello = worker.request('initialize', {'protocolVersion': 1, 'futureOptional': {'ignored': True}}, fragment=True)['result']
+            app = plistlib.loads((ROOT / 'macos/JavMetaLiteMac/Resources/Info.plist').read_bytes())
+            self.assertEqual(app['CFBundleShortVersionString'], hello['workerVersion'])
             self.assertTrue(hello['capabilities']['writeNfo'])
             self.assertTrue(hello['capabilities']['writeArtwork'])
             self.assertTrue(hello['capabilities']['searchR18Dev'])
@@ -293,6 +296,24 @@ class WorkerTests(unittest.TestCase):
             worker.proc.stdin.write(b'x' * (8 * 1024 * 1024 + 1) + b'\n'); worker.proc.stdin.flush()
             self.reason(worker.receive(None), 'MESSAGE_TOO_LARGE')
             self.assertEqual([], worker.request('workspace.getSnapshot')['result']['jobs'])
+
+    def test_preview_title_uses_the_plan_configuration_and_is_absent_for_preserved_nfo(self):
+        with Worker(self.temp.name) as worker:
+            video, job = worker.import_video()
+            job = worker.edit(job, {'title': 'The tide'})
+            plan = worker.preview(job, includeIdInTitle=True)
+            title = plan['jobs'][0]['nfoTitle']
+            self.assertEqual(job['metadata']['id'] + ' · The tide', title)
+            self.assertEqual('completed', self.execute(worker, plan)['result']['outcome'])
+            self.assertEqual(title, ET.parse(video.with_suffix('.nfo')).findtext('title'))
+            refreshed = worker.get_job(job['jobId'])
+            kept = worker.preview(refreshed, includeIdInTitle=True)
+            self.assertIsNone(kept['jobs'][0].get('nfoTitle'))
+            cleared = worker.edit(worker.get_job(job['jobId']), {'title': ''})
+            preview = worker.preview(cleared, includeIdInTitle=False)
+            self.assertEqual('', preview['jobs'][0]['nfoTitle'])
+            self.assertEqual('completed', self.execute(worker, preview)['result']['outcome'])
+            self.assertFalse(ET.parse(video.with_suffix('.nfo')).findtext('title'))
 
     def test_03_import_edit_preview_save_roundtrip_and_duplicate_execute(self):
         with Worker(self.temp.name) as worker:
@@ -322,6 +343,7 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual('2026 年 春', xml.findtext('premiered'))
             self.assertEqual('約 90 分', xml.findtext('runtime'))
             self.assertEqual('审核后的片名\nSecond line', xml.findtext('title'))
+            self.assertEqual(xml.findtext('title'), preview['jobs'][0]['nfoTitle'])
             self.assertEqual(before, hashlib.sha256(video.read_bytes()).hexdigest())
             self.assertEqual('Completed', worker.request('jobs.get', {'jobId': job['jobId']})['result']['saveState'])
             journals = list((worker.data / 'recovery').glob('*.json'))
@@ -732,6 +754,10 @@ class WorkerTests(unittest.TestCase):
                 custom = Path(self.temp.name) / mode / '自定义 目标'
                 custom.mkdir()
                 preview = worker.preview(job, targetMode=mode, renameVideo=mode != 'VideoDirectory', customRootDirectory=str(custom))
+                self.assertEqual('Organized safely', preview['jobs'][0]['nfoTitle'])
+                if os.name != 'nt':
+                    expected_bytes = video.stat().st_size if mode != 'VideoDirectory' else 0
+                    self.assertEqual(expected_bytes, preview['jobs'][0]['verifiedCopyBytes'])
                 if mode != 'VideoDirectory':
                     expected = 'MoveAndRenameVideo' if os.name == 'nt' else 'CopyAndVerifyVideo'
                     self.assertTrue(any(change['operation'] == expected for change in preview['changes']), preview)
@@ -754,6 +780,21 @@ class WorkerTests(unittest.TestCase):
                 self.assertEqual('KEEP UNKNOWN XML', xml.findtext('customNode/nested'))
                 self.assertEqual('Organized safely', xml.findtext('title'))
                 self.assertFalse(current['hasUnsavedChanges'])
+
+    def test_preserved_poster_move_reports_replacement_even_when_overwrite_is_allowed(self):
+        with Worker(self.temp.name) as worker:
+            video = self.make_media('input/DEMO-302.mp4', 'DEMO-302', artwork=True)
+            target = video.parent / 'DEMO-302' / 'DEMO-302-poster.png'
+            target.parent.mkdir()
+            target.write_bytes(b'original destination')
+            job = worker.get_job(worker.import_paths([video])['importedJobIds'][0])
+            preview = worker.preview(job, targetMode='SourceNumberFolder')
+            self.assertTrue(preview['canExecute'], preview)
+            replacements = [c for c in preview['changes'] if c.get('requiresOverwrite')]
+            self.assertEqual([str(target.resolve())], [c['target'] for c in replacements], preview['changes'])
+            self.assertEqual('KeepFile', replacements[0]['operation'])
+            self.assertFalse(replacements[0]['conflict'])
+            self.assertEqual(b'original destination', target.read_bytes())
 
     def test_14_organization_never_overwrites_video_and_missing_root_is_not_recreated(self):
         with Worker(self.temp.name) as worker:

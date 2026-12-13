@@ -19,7 +19,7 @@
 "removeFromQueue" = "从队列移除…";
 "working" = "正在处理…";
 "cancel" = "取消";
-"localFirst" = "本地文件 · 保存计划校验";
+"localFirst" = "先读取本地资料，点击查询后才会联网。";
 "dirtyCount" = "%d 部未保存";
 "output" = "输出项目";
 "nfoOutput" = "生成 NFO";
@@ -94,7 +94,7 @@
 "confirmSave" = "确认保存";
 "saveDefaults" = "默认保存设置";
 "privacy" = "隐私与功能范围";
-"privacyMessage" = "无遥测。查番号或添加已识别番号且没有本地 NFO 的影片时，会访问所选来源。队列和草稿保留在本次会话。";
+"privacyMessage" = "导入仅读取本地文件。查询资料、浏览网页和加载在线图片时会连接相应网站。队列和草稿只保留到本次退出。应用不收集遥测数据。";
 "savePreferences" = "保存偏好";
 "preservedField" = "按现有 NFO 规则保留，不支持直接编辑。";
 "field.id" = "番号";
@@ -184,7 +184,8 @@
 "checkSelected" = "勾选选中项";
 "uncheckSelected" = "取消勾选选中项";
 "operationResults" = "操作结果";
-"batchIndependentCommits" = "逐项查看本次操作的结果。查询不会自动保存；磁盘写入须通过保存计划校验。";
+"resultFileCount" = "%d 个文件";
+"result.partial" = "部分完成";
 "result.completed" = "已完成";
 "result.failed" = "失败";
 "result.canceled" = "已取消";
@@ -229,7 +230,8 @@
 "partsNoWriteYet" = "此步骤仅准备预览。保存成功后队列保留一个合并影片任务。";
 "previewCombinedParts" = "预览合并影片";
 "reviewCombinedPartsCount" = "作为一部影片处理 · %d 个已确认顺序的分段";
-"reviewMovieCount" = "%d 部影片 · 请检查下列每项磁盘变更";
+"previewEdits" = "变更 %d 项";
+"previewConflict" = "有冲突";
 "fullOutputNote" = "支持 NFO、所选图片、批量审核与视频校验整理。默认开启保存预览；图片移到废纸篓需单独确认。";
 "removePlannedFileReason" = "仅移除此明确列在替换计划中的文件。";
 "artworkChangeReason" = "按共享输出规则写出所选图片。";
@@ -411,7 +413,7 @@
 "save" = "保存";
 "skipSavePreview" = "跳过保存预览";
 "skipSavePreviewHelp" = "检查计划后直接保存，包括替换已有 NFO 和图片。冲突仍会阻止保存，不覆盖视频。";
-"saveSafeguards" = "保存前仍检查冲突和文件变动。";
+"saveSafeguards" = "已有的 NFO 和图片可能被替换。发生冲突或文件变动时仍会停止保存。";
 "previewEnabledNote" = "先预览磁盘变更，再确认保存。";
 "toggleQueue" = "显示或隐藏队列";
 "customSources" = "自定义来源";
@@ -445,7 +447,7 @@
 "conflict.crossJob" = "多部影片的输入或输出路径冲突：%@";
 "conflict.sidecarConsent" = "此计划未授权替换已有 NFO 和图片，请重新生成预览。";
 
-"reviewSaveConsent" = "确认保存即应用下列变更，包括替换列出的已有 NFO 和图片；视频不会被覆盖。";
+"reviewSaveConsent" = "确认保存会应用所有列出的变更，包括收起的项目。已有的 NFO 和图片可能被替换，视频不会被覆盖。";
 
 "preferencesSavedAutomatically" = "设置会自动记住，下次打开时恢复。";
 "engineExited" = "资料引擎已退出";
@@ -545,3 +547,20 @@
 "compareCover" = "与当前封面对比";
 "selectedStillCount" = "已选 %d 张剧照";
 "resultSource" = "资料来源";
+"phase.verifyingsource" = "正在复核来源与目标影片…";
+"durationMinutes" = "%@ 分钟";
+"localStillsCount" = "本地剧照 · %d";
+"addDetailsHint" = "用番号查询资料，或点击「编辑资料」手动填写。";
+"visibleOnly" = "只勾选可见影片";
+"hiddenChecks" = "有 %d 部已勾选影片被隐藏";
+"filterResults" = "显示 %d 部，共 %d 部";
+"scopeWarning" = "批量操作也会包含隐藏的已勾选影片。";
+"outputSummary" = "已选 %d 项输出";
+"previewReplacements" = "更新或替换 %d 项";
+"previewChangeCount" = "共变更 %d 项";
+"previewRemovals" = "移除 %d 项";
+"plannedNfoTitle" = "NFO 标题";
+"emptyNfoTitle" = "（不写入标题）";
+"verifiedBytes" = "复制并校验 %@ · SHA-256";
+"selectOutput" = "请至少选择一项输出";
+"previewKept" = "原样保留 %d 项";

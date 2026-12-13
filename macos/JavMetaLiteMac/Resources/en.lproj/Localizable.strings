@@ -19,7 +19,7 @@
 "removeFromQueue" = "Remove from Queue…";
 "working" = "Working…";
 "cancel" = "Cancel";
-"localFirst" = "Local files · Checked save plans";
+"localFirst" = "Local files open first. Online searches start when you choose to search.";
 "dirtyCount" = "%d unsaved";
 "output" = "Output";
 "nfoOutput" = "Create NFO";
@@ -94,7 +94,7 @@
 "confirmSave" = "Confirm Save";
 "saveDefaults" = "Save Defaults";
 "privacy" = "Privacy & Scope";
-"privacyMessage" = "No telemetry. Looking up an ID or adding a movie with a recognized ID and no local NFO contacts your selected sources. Reviews are kept for this session.";
+"privacyMessage" = "Import reads local files. Searches, web browsing and loading online images contact the relevant sites. The queue and drafts last for this session. No telemetry.";
 "savePreferences" = "Save Preferences";
 "preservedField" = "Preserved by existing NFO rules; not directly editable.";
 "field.id" = "Movie ID";
@@ -184,7 +184,8 @@
 "checkSelected" = "Check Selected";
 "uncheckSelected" = "Uncheck Selected";
 "operationResults" = "Operation Results";
-"batchIndependentCommits" = "Review each outcome below. Queries never save files automatically; disk changes require a validated save plan.";
+"resultFileCount" = "Files · %d";
+"result.partial" = "Partial";
 "result.completed" = "Completed";
 "result.failed" = "Failed";
 "result.canceled" = "Canceled";
@@ -213,7 +214,7 @@
 "selectedSample" = "Include this still";
 "selectedCoverSource" = "Selected cover source";
 "useCoverSource" = "Use This Cover Source";
-"batchSavedCount" = "Saved %d movies.";
+"batchSavedCount" = "Movies saved · %d";
 "outcome.partialFailure" = "Some movies were saved; a failure stopped the remaining queue.";
 "outcome.canceled" = "Canceled safely. Review completed and unstarted movies.";
 "outcome.cleanupRequired" = "Files were saved, but cleanup needs attention. The remaining queue was stopped.";
@@ -229,7 +230,8 @@
 "partsNoWriteYet" = "This step only prepares a preview. After a successful save, the queue keeps one combined movie.";
 "previewCombinedParts" = "Preview Combined Movie";
 "reviewCombinedPartsCount" = "One movie · %d confirmed, ordered parts";
-"reviewMovieCount" = "%d movies · review every disk change below";
+"previewEdits" = "Changes · %d";
+"previewConflict" = "Conflict";
 "fullOutputNote" = "NFO, selected artwork, batch review and verified video organization are available. Preview is enabled by default; moving images to Trash has a separate confirmation.";
 "removePlannedFileReason" = "Remove only the file explicitly listed in this confirmed replacement plan.";
 "artworkChangeReason" = "Write the chosen artwork using the shared output rules.";
@@ -411,7 +413,7 @@
 "save" = "Save";
 "skipSavePreview" = "Skip save preview";
 "skipSavePreviewHelp" = "Saves directly after checking the plan, including replacing existing NFO and artwork. Conflicts still stop the save; videos are never overwritten.";
-"saveSafeguards" = "Checks conflicts and file changes before saving.";
+"saveSafeguards" = "Existing NFO files and images may be replaced. Conflicts and file changes still block saving.";
 "previewEnabledNote" = "Preview changes before confirming the save.";
 "toggleQueue" = "Show or hide queue";
 "customSources" = "Custom sources";
@@ -433,7 +435,7 @@
 "checkAllMovies" = "Check All";
 "uncheckAllMovies" = "Uncheck All";
 "checkAllMoviesHelp" = "Check or uncheck the entire queue, including movies hidden by the filter.";
-"checkedMovieCount" = "%d checked movies";
+"checkedMovieCount" = "Checked · %d";
 "batchOverview" = "Batch Overview";
 "viewCurrentMovie" = "View Current Movie";
 "queryAction.checked" = "Query Checked (%d)";
@@ -445,7 +447,7 @@
 "conflict.crossJob" = "Multiple movies use the same input or output path: %@";
 "conflict.sidecarConsent" = "This plan does not authorize replacing existing NFO and artwork. Generate a new preview.";
 
-"reviewSaveConsent" = "Confirm Save applies the changes below, including replacement of listed NFO and artwork files. Videos are never overwritten.";
+"reviewSaveConsent" = "Confirm Save applies all listed changes, including collapsed items. Existing NFO files and images may be replaced. Videos are never overwritten.";
 
 "preferencesSavedAutomatically" = "Your settings are remembered automatically for the next launch.";
 "engineExited" = "The metadata engine has exited";
@@ -543,5 +545,22 @@
 "doneReview" = "Done";
 "applyImages" = "Apply selection";
 "compareCover" = "Compare with current cover";
-"selectedStillCount" = "%d stills selected";
+"selectedStillCount" = "Selected stills · %d";
 "resultSource" = "Result source";
+"phase.verifyingsource" = "Rechecking source and copy…";
+"durationMinutes" = "%@ min";
+"localStillsCount" = "Local stills · %d";
+"addDetailsHint" = "Search by movie ID or edit the details yourself.";
+"visibleOnly" = "Check visible only";
+"hiddenChecks" = "Checked movies hidden by filters · %d";
+"filterResults" = "Showing %d of %d";
+"scopeWarning" = "Hidden checks are included in batch actions.";
+"outputSummary" = "Selected outputs · %d";
+"previewReplacements" = "%d updated or replaced";
+"previewChangeCount" = "Total changes · %d";
+"previewRemovals" = "Removals · %d";
+"plannedNfoTitle" = "NFO title";
+"emptyNfoTitle" = "(No title will be written)";
+"verifiedBytes" = "Copy and verify %@ · SHA-256";
+"selectOutput" = "Choose at least one output";
+"previewKept" = "Unchanged · %d";
