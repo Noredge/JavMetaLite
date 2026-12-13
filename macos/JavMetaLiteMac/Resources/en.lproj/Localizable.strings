@@ -184,7 +184,8 @@
 "checkSelected" = "Check Selected";
 "uncheckSelected" = "Uncheck Selected";
 "operationResults" = "Operation Results";
-"batchIndependentCommits" = "Review each outcome below. Queries never save files automatically; disk changes require a validated save plan.";
+"resultFileCount" = "Files · %d";
+"result.partial" = "Partial";
 "result.completed" = "Completed";
 "result.failed" = "Failed";
 "result.canceled" = "Canceled";

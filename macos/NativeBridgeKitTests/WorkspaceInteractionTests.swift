@@ -12,6 +12,37 @@ import WorkerKit
 
 @Suite(.serialized) @MainActor struct WorkspaceInteractionTests {
     private let preferences = TestPreferenceDomain()
+    @Test func movieResultsKeepFinderPathsAndGroupOnlyConsecutiveFilesInTheSameFolder() {
+        let folder = "/tmp/合成 e\u{301} 100%/TIDE-001/"
+        let stills = folder + "extrafanart/"
+        let paths = [folder + "TIDE-001.mp4", folder + "TIDE-001.nfo", stills + "fanart1.jpg",
+                     stills + "fanart2.jpg", folder + "poster.jpg", folder.precomposedStringWithCanonicalMapping + "cover.jpg"]
+        let result = MovieResult(.object(["jobId": .string("a"), "status": .string("Completed"),
+                                          "outputs": .array(paths.map(JSONValue.string))]))
+        #expect(result.jobID == "a" && result.status == "completed" && result.hasDetails)
+        #expect(result.outputs.count == paths.count)
+        for (index, path) in paths.enumerated() {
+            let file = result.file(at: index)
+            #expect(file.path.utf8.elementsEqual(path.utf8))
+            #expect(file.name == URL(fileURLWithPath: path, isDirectory: false).lastPathComponent)
+            #expect((file.folder == nil) == [1, 3].contains(index))
+        }
+    }
+
+    @Test func movieResultsDistinguishPartialQueriesErrorsAndRowsWithoutDetails() {
+        let attempt = JSONValue.object(["displayName": .string("Example"), "success": .bool(true)])
+        let query = MovieResult(.object(["status": .string("Completed"), "attempts": .array([attempt])]))
+        #expect(query.hasDetails && query.outputs.isEmpty && query.attempts == [attempt])
+        let partial = MovieResult(.object(["status": .string("Completed"), "outcome": .string("partialFailure"),
+                                           "warnings": .array([.string("Unavailable")])]))
+        #expect(partial.hasDetails && partial.status == "partial" && partial.warnings == ["Unavailable"])
+        let error = MovieResult(.object(["status": .string("Failed"), "error": .object(["message": .string("Changed")])]))
+        #expect(error.hasDetails && error.status == "failed" && error.error == "Changed")
+        for status in ["NotStarted", "Canceled", "Completed"] {
+            #expect(!MovieResult(.object(["status": .string(status), "outputs": .array([])])).hasDetails)
+        }
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["JAVMETALITE_SEARCH_TEST_HOST"] != nil))
     func importsStayLocalUntilExplicitQueryUsesChosenSource() async throws {
         _ = NSApplication.shared

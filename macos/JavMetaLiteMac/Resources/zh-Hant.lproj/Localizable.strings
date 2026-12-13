@@ -184,7 +184,8 @@
 "checkSelected" = "勾選所選項目";
 "uncheckSelected" = "取消勾選所選項目";
 "operationResults" = "操作結果";
-"batchIndependentCommits" = "逐項查看本次操作的結果。查詢不會自動儲存；磁碟寫入須通過儲存計畫檢查。";
+"resultFileCount" = "%d 個檔案";
+"result.partial" = "部分完成";
 "result.completed" = "已完成";
 "result.failed" = "失敗";
 "result.canceled" = "已取消";

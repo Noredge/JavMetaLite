@@ -184,7 +184,8 @@
 "checkSelected" = "選択した作品にチェック";
 "uncheckSelected" = "選択した作品のチェックを外す";
 "operationResults" = "処理結果";
-"batchIndependentCommits" = "処理結果を項目ごとに確認できます。検索では自動保存せず、ディスクへの変更には保存プランの検証が必要です。";
+"resultFileCount" = "%d ファイル";
+"result.partial" = "一部完了";
 "result.completed" = "完了";
 "result.failed" = "失敗";
 "result.canceled" = "キャンセル済み";

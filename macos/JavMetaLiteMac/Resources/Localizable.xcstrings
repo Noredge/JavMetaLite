@@ -5153,30 +5153,58 @@
         }
       }
     },
-    "batchIndependentCommits": {
+    "resultFileCount": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Review each outcome below. Queries never save files automatically; disk changes require a validated save plan."
+            "value": "Files · %d"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "逐项查看本次操作的结果。查询不会自动保存；磁盘写入须通过保存计划校验。"
+            "value": "%d 个文件"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "逐項查看本次操作的結果。查詢不會自動儲存；磁碟寫入須通過儲存計畫檢查。"
+            "value": "%d 個檔案"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "処理結果を項目ごとに確認できます。検索では自動保存せず、ディスクへの変更には保存プランの検証が必要です。"
+            "value": "%d ファイル"
+          }
+        }
+      }
+    },
+    "result.partial": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partial"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分完成"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部完了"
           }
         }
       }

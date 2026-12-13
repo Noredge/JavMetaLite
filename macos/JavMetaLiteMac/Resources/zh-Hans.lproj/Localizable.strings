@@ -184,7 +184,8 @@
 "checkSelected" = "勾选选中项";
 "uncheckSelected" = "取消勾选选中项";
 "operationResults" = "操作结果";
-"batchIndependentCommits" = "逐项查看本次操作的结果。查询不会自动保存；磁盘写入须通过保存计划校验。";
+"resultFileCount" = "%d 个文件";
+"result.partial" = "部分完成";
 "result.completed" = "已完成";
 "result.failed" = "失败";
 "result.canceled" = "已取消";
