@@ -1,5 +1,7 @@
 # Screenshots
 
+[Windows](#windows-140) · [macOS](#macos-120)
+
 All movie titles, images and paths shown here are fictional.
 
 ## Windows 1.4.0
@@ -33,8 +35,6 @@ Use the arrow keys to move between images. The filmstrip separates local files f
 [简体中文图片查看器](images/windows-1.4.0-artwork.zh-Hans.png) · [Regenerate Windows screenshots](windows/TESTING.md#documentation-screenshots)
 
 ## macOS 1.2.0
-
-[Download macOS 1.2.0](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) · [Previous version](#macos-110)
 
 Review a movie's poster, metadata and local stills together. The inspector on the right shows which files to write and where to save them.
 
@@ -73,12 +73,3 @@ Three movies are checked. The filter hides one of them, but all three will be in
 ![Completed saves with the first movie's output folder and filenames visible](images/macos-1.2.0-results.en.png)
 
 [简体中文操作结果](images/macos-1.2.0-results.zh-Hans.png)
-
-## macOS 1.1.0
-
-Screenshots of the [published build](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.1.0) are available below.
-
-| View | English | 简体中文 | 繁體中文 | 日本語 |
-| --- | --- | --- | --- | --- |
-| Workbench | [English](images/macos-1.1.0-workspace.en.png) | [工作台](images/macos-1.1.0-workspace.zh-Hans.png) | [工作區](images/macos-1.1.0-workspace.zh-Hant.png) | [ワークスペース](images/macos-1.1.0-workspace.ja.png) |
-| Image picker | [English](images/macos-1.1.0-stills.en.png) | [选图窗口](images/macos-1.1.0-stills.zh-Hans.png) | — | — |

@@ -20,6 +20,6 @@ Use the platform guides to install a published build or compile the current sour
 
 ## Historical records
 
-[Earlier Windows releases and measurements](archive/README.md) · [Changelog](../CHANGELOG.md)
+[Earlier releases, screenshots and measurements](archive/README.md) · [Changelog](../CHANGELOG.md)
 
 Keep current requirements in the relevant guide and synthetic inputs in `fixtures/`. Store local test reports under the ignored `artifacts/` directory. Packaged licenses and first-launch instructions must stay at the paths used by release tooling.

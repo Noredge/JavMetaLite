@@ -22,7 +22,8 @@
 - 默认 `github-adhoc` 允许正式 GitHub Release，不要求 Developer ID 或公证；不得称为 Apple 已验证、扫描或自动放行。
 - `--policy github-adhoc --require-distribution` 通过；本地完整性、Developer ID、公证和 Gatekeeper 字段分别保留。显式 `signed-only` / `notarized` 不降低门槛。
 - `manualAcceptanceVerified: false` 是自动脚本的范围声明；原生导入、审核、取消、保存回读和恢复流程必须另有证据。
-- Release、四语 README 和包内 `READ-ME.md` 提供 SHA 校验及“系统设置 → 隐私与安全性 → 仍要打开”的单 App 操作说明，不绕过损坏或恶意软件警报。
+- 四语首页保留下载、Release 和首次启动指南链接。校验命令放在 Release 和 [Mac 指南](../../macos/README.md#first-launch)，版本变更写入 [Changelog](../../CHANGELOG.md) 和 Release。
+- Mac 指南和包内 `READ-ME.md` 说明单个应用的首次启动授权，不绕过损坏或恶意软件警报。
 - 对最终包记录实际安装/启动环境、系统拦截与手动放行情况；离线测试注明 Worker、WebKit 或整机的真实隔离范围。
 - 对干净 Mac、最低系统、Intel、物理卷/SMB、断电、长期压力、IME/VoiceOver/手势分别报告，未完成的范围不宣称通过。
 
