@@ -27,6 +27,14 @@ internal static partial class Program
     {
         try
         {
+            if (args.FirstOrDefault() == "--preview-rows")
+            {
+                StartIsolatedUi();
+                LocalizationService.ApplyLanguage(args[2]);
+                WindowVisualTheme.SetAppearance(args[3]);
+                RunStabilityTask(TestPreviewFoldingAsync(Directory.CreateDirectory(args[1]).FullName));
+                return 0;
+            }
             if (args.FirstOrDefault() == "--footer-status")
                 return RunFooterStatusChecks();
             if (args.FirstOrDefault() == "--transfer-close")

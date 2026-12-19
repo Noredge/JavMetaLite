@@ -60,7 +60,11 @@
     <sys:String x:Key="Status.BatchSaveComplete">批次儲存結束：完成 {0}，失敗 {1}，已取消 {2}，未開始 {3}。遇到失敗或取消後不會繼續後續項目。</sys:String>
     <sys:String x:Key="Error.MissingJobSaveConfiguration">影片缺少儲存設定，請先開啟該影片並確認輸出設定。</sys:String>
     <sys:String x:Key="BatchPreview.Title">批次儲存預覽</sys:String>
-    <sys:String x:Key="BatchPreview.Description">所選影片已統一驗證。有效計畫將嚴格依佇列順序執行；需要處理的影片不會進入本次儲存；預覽後發生變更的項目會被阻止。</sys:String>
+    <sys:String x:Key="BatchPreview.Description">依佇列順序儲存，略過需要處理的影片。預覽後有變動的項目會被阻擋。</sys:String>
+    <sys:String x:Key="BatchPreview.ExpandAll">全部展開</sys:String>
+    <sys:String x:Key="BatchPreview.CollapseAll">全部收合</sys:String>
+    <sys:String x:Key="BatchPreview.ActionCount">{0} 項</sys:String>
+    <sys:String x:Key="Preview.NewStills">新增 {0} 張劇照</sys:String>
     <sys:String x:Key="BatchPreview.Summary">可儲存 {0} 部 · 需要處理 {1} 部 · 共 {2} 項檔案動作</sys:String>
     <sys:String x:Key="BatchPreview.Blocked">至少一部影片有阻止儲存的衝突。請取消、修正後再重新預覽。</sys:String>
     <sys:String x:Key="BatchPreview.OverwriteWarning">部分目標檔案已存在。必須明確確認覆寫後才能開始依序儲存。</sys:String>

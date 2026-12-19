@@ -4,6 +4,11 @@ namespace JavMetaLite.App;
 
 internal enum SaveChangeTone { Normal, Muted, Warning, Error }
 
+internal sealed record NewStillGroup(string Title, string Paths)
+{
+    public bool IsExpanded { get; set; }
+}
+
 // The action and its severity must mean the same thing in both previews.
 internal sealed record SaveChangeRow(string Action, string Path, SaveChangeTone Tone, string? Description)
 {

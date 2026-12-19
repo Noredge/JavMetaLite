@@ -72,8 +72,23 @@
                         </Setter>
                     </Style>
                 </ListView.ItemContainerStyle>
-                <ListView.ItemTemplate>
-                    <DataTemplate>
+                <ListView.Resources>
+                    <DataTemplate DataType="{x:Type local:NewStillGroup}">
+                        <Border Background="{DynamicResource SubtleBrush}" CornerRadius="8" Margin="3" Padding="0,4">
+                            <local:PreviewExpander Style="{StaticResource PreviewDisclosure}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
+                                                   AutomationProperties.Name="{Binding Title}" Content="{Binding}">
+                                <Expander.Header>
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                </Expander.Header>
+                                <Expander.ContentTemplate>
+                                    <DataTemplate>
+                                        <TextBox Text="{Binding Paths, Mode=OneWay}" Style="{StaticResource PreviewPath}" Margin="32,6,12,8" />
+                                    </DataTemplate>
+                                </Expander.ContentTemplate>
+                            </local:PreviewExpander>
+                        </Border>
+                    </DataTemplate>
+                    <DataTemplate DataType="{x:Type local:SaveChangeRow}">
                         <Border Background="{DynamicResource SubtleBrush}" CornerRadius="8" Margin="3" Padding="12,10">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -88,7 +103,7 @@
                             </Grid>
                         </Border>
                     </DataTemplate>
-                </ListView.ItemTemplate>
+                </ListView.Resources>
             </ListView>
         </Border>
 

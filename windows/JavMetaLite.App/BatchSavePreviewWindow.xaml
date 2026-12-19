@@ -6,7 +6,7 @@
         Width="900" Height="680" MinWidth="720" MinHeight="520"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource WindowBrush}">
-    <Grid Margin="20">
+    <Grid Margin="20,16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -21,11 +21,13 @@
             <TextBlock x:Name="TransferSummary" VerticalAlignment="Center" TextAlignment="Right"
                        TextWrapping="Wrap" FontSize="13" FontWeight="SemiBold" Margin="12,0,0,0" />
         </DockPanel>
-        <TextBlock Grid.Row="1"
-                   Text="{DynamicResource BatchPreview.Description}"
-                   Foreground="{DynamicResource MutedBrush}"
-                   TextWrapping="Wrap"
-                   Margin="0,6,0,14" />
+        <DockPanel Grid.Row="1" Margin="0,4,0,8">
+            <Button x:Name="ToggleAllButton" DockPanel.Dock="Right" Click="ToggleAll_Click"
+                    Content="{DynamicResource BatchPreview.ExpandAll}" Foreground="{DynamicResource AccentTextBrush}"
+                    Background="Transparent" BorderThickness="0" Padding="8,3" MinHeight="28" Margin="8,0,0,0" />
+            <TextBlock Text="{DynamicResource BatchPreview.Description}" VerticalAlignment="Center"
+                       Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+        </DockPanel>
 
         <Border x:Name="IssuesPanel"
                 Grid.Row="2"
@@ -36,8 +38,8 @@
                 CornerRadius="8"
                 Padding="12"
                 Margin="0,0,0,12">
-            <StackPanel>
-                <TextBlock Text="{DynamicResource BatchPreview.IssuesHeader}"
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{DynamicResource BatchPreview.IssuesHeader}"
                            Foreground="{DynamicResource BatchSourceWarningBrush}"
                            FontWeight="SemiBold" />
                 <ScrollViewer x:Name="IssuesScrollViewer"
@@ -59,13 +61,14 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
-            </StackPanel>
+            </DockPanel>
         </Border>
 
         <ListBox x:Name="PlansList"
                  Grid.Row="3"
-                 Background="Transparent"
-                 BorderThickness="0"
+                 KeyboardNavigation.TabNavigation="Continue"
+                 Background="{DynamicResource PanelBrush}"
+                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                  VirtualizingPanel.IsVirtualizing="True"
                  VirtualizingPanel.VirtualizationMode="Recycling"
                  VirtualizingPanel.ScrollUnit="Pixel"
@@ -75,10 +78,22 @@
                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                  ScrollViewer.PanningMode="VerticalOnly"
                  local:PreciseScrollBehavior.Axis="Vertical">
+            <ListBox.Template>
+                <ControlTemplate TargetType="ListBox">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="3">
+                        <ScrollViewer Focusable="False" CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
+                                      HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                      VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
+                                      PanningMode="{TemplateBinding ScrollViewer.PanningMode}">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </Border>
+                </ControlTemplate>
+            </ListBox.Template>
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem">
                     <Setter Property="Padding" Value="0" />
-                    <Setter Property="Margin" Value="0,0,0,12" />
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                     <Setter Property="Focusable" Value="False" />
                     <Setter Property="Template">
@@ -88,33 +103,63 @@
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <Border Background="{DynamicResource PanelBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="9"
-                            Padding="14">
-                        <StackPanel>
-                            <TextBlock Text="{Binding Header}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <TextBox Text="{Binding SourcePath, Mode=OneWay}" Style="{StaticResource PreviewPath}" Margin="0,6,0,0" />
-                            <TextBox Text="{Binding TargetPath, Mode=OneWay}" Style="{StaticResource PreviewPath}"
-                                     Foreground="{DynamicResource AccentTextBrush}" Margin="0,3,0,10" />
-                            <Border Height="1" Background="{DynamicResource RuleBrush}" Margin="0,0,0,4" />
-                            <ItemsControl ItemsSource="{Binding Changes}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Margin="0,6,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="142" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource SaveChangeBadge}" />
-                                            <TextBox Grid.Column="1" Text="{Binding Path, Mode=OneWay}" Style="{StaticResource PreviewPath}"
-                                                     VerticalAlignment="Center" />
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
+                    <Border BorderBrush="{DynamicResource RuleBrush}" BorderThickness="0,0,0,1">
+                        <local:PreviewExpander Style="{StaticResource PreviewDisclosure}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
+                                               AutomationProperties.Name="{Binding Summary}" Content="{Binding}">
+                            <Expander.Header>
+                                <Grid Background="Transparent">
+                                    <Grid.ToolTip>
+                                        <StackPanel MaxWidth="560">
+                                            <TextBlock Text="{Binding SourcePath}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding TargetPath}" TextWrapping="Wrap" Foreground="{DynamicResource AccentTextBrush}" />
+                                        </StackPanel>
+                                    </Grid.ToolTip>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                                               Margin="0,0,8,0" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="1" Text="{Binding TargetPath}" TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <ItemsControl Grid.Column="2" ItemsSource="{Binding Badges}" ItemTemplate="{StaticResource SaveChangeBadge}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                    <TextBlock Grid.Column="3" Text="{Binding Count}" MinWidth="58" TextAlignment="Right"
+                                               Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                </Grid>
+                            </Expander.Header>
+                            <Expander.ContentTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="32,9,14,12">
+                                        <DockPanel>
+                                            <TextBlock Width="142" Text="{DynamicResource Preview.CurrentVideo}" Foreground="{DynamicResource MutedBrush}" />
+                                            <TextBox Text="{Binding SourcePath, Mode=OneWay}" Style="{StaticResource PreviewPath}" />
+                                        </DockPanel>
+                                        <DockPanel Margin="0,5,0,9">
+                                            <TextBlock Width="142" Text="{DynamicResource Preview.FinalVideo}" Foreground="{DynamicResource MutedBrush}" />
+                                            <TextBox Text="{Binding TargetPath, Mode=OneWay}" Style="{StaticResource PreviewPath}"
+                                                     Foreground="{DynamicResource AccentTextBrush}" />
+                                        </DockPanel>
+                                        <Border Height="1" Background="{DynamicResource RuleBrush}" />
+                                        <ItemsControl ItemsSource="{Binding Changes}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,6,0,0">
+                                                        <ContentPresenter Width="142" Content="{Binding}" ContentTemplate="{StaticResource SaveChangeBadge}" />
+                                                        <TextBox Text="{Binding Path, Mode=OneWay}" Style="{StaticResource PreviewPath}" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </Expander.ContentTemplate>
+                        </local:PreviewExpander>
                     </Border>
                 </DataTemplate>
             </ListBox.ItemTemplate>
@@ -139,13 +184,13 @@
             </StackPanel>
         </Border>
 
-        <Grid Grid.Row="5" Margin="0,16,0,0">
+        <Grid Grid.Row="5" Margin="0,12,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="SummaryText" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+            <TextBlock x:Name="SummaryText" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
             <Button Grid.Column="1" Content="{DynamicResource Common.Cancel}" Click="Cancel_Click" IsCancel="True" />
             <Button x:Name="ConfirmButton"
                     Grid.Column="2"
