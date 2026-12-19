@@ -30,6 +30,7 @@ internal static partial class Program
     private static async Task TestSaveReviewAsync(string root)
     {
         TestPreviewChangesAndTransferSummary();
+        await TestPreviewFoldingAsync();
         await TestImportScopeAsync(Path.Combine(root, "import"));
         await TestQueueInputsAsync(Path.Combine(root, "queue"));
         await TestCancelPreparationAsync(Path.Combine(root, "cancel"));

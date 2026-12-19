@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using JavMetaLite.Core.Models;
 using JavMetaLite.Core.Services;
 
@@ -17,6 +19,8 @@ public partial class BatchSavePreviewWindow : Window
 {
     private readonly bool _hasBlockingConflicts;
     private readonly bool _requiresOverwriteConfirmation;
+    private readonly BatchPlanGroup[] _groups;
+    private int _expandedCount;
 
     public BatchSavePreviewWindow(
         IReadOnlyList<BatchSavePreviewItem> items,
@@ -34,9 +38,18 @@ public partial class BatchSavePreviewWindow : Window
         Items = items;
         Issues = issues;
         SavePreviewWindow.ShowTransferSummary(TransferSummary, items.Select(item => item.Plan));
-        PlansList.ItemsSource = items.Select(CreateGroup).ToArray();
+        _groups = items.Select(item => new BatchPlanGroup(item)).ToArray();
+        foreach (var group in _groups) group.PropertyChanged += ExpansionChanged;
+        PlansList.ItemsSource = _groups;
+        ToggleAllButton.Visibility = items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         IssuesList.ItemsSource = issues.Select(CreateIssueRow).ToArray();
         IssuesPanel.Visibility = issues.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (items.Count == 0)
+        {
+            PlansList.Visibility = Visibility.Collapsed;
+            Grid.SetRow(IssuesPanel, 3);
+            IssuesScrollViewer.MaxHeight = double.PositiveInfinity;
+        }
         _hasBlockingConflicts = items.Any(item => item.Plan.HasBlockingConflicts);
         _requiresOverwriteConfirmation = items.Any(item =>
             item.Plan.OverwriteConflicts.Count > 0 && !item.Plan.SaveOptions.OverwriteExisting);
@@ -96,21 +109,68 @@ public partial class BatchSavePreviewWindow : Window
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
-    private static BatchPlanGroup CreateGroup(BatchSavePreviewItem item) => new(
-        $"{item.Job.Metadata.Id} · {item.Job.FileName}",
-        item.Plan.SourceVideoPath,
-        item.Plan.TargetVideoPath,
-        item.Plan.Changes.Select(change => SaveChangeRow.Create(change)).ToArray());
+    private void ExpansionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        _expandedCount += ((BatchPlanGroup)sender!).IsExpanded ? 1 : -1;
+        if (_expandedCount is 0 or 1)
+            ToggleAllButton.SetResourceReference(ContentProperty,
+                _expandedCount == 0 ? "BatchPreview.ExpandAll" : "BatchPreview.CollapseAll");
+    }
+
+    private void ToggleAll_Click(object sender, RoutedEventArgs e)
+    {
+        var expand = _expandedCount == 0;
+        foreach (var group in _groups) group.IsExpanded = expand;
+    }
 
     private static BatchIssueRow CreateIssueRow(BatchSavePreviewIssue issue) => new(
         $"{issue.Job.Metadata.Id} · {issue.Job.FileName}",
         issue.Message);
 
-    private sealed record BatchPlanGroup(
-        string Header,
-        string SourcePath,
-        string TargetPath,
-        IReadOnlyList<SaveChangeRow> Changes);
+    // Expansion belongs to the movie, not the recycled ListBoxItem.
+    private sealed class BatchPlanGroup(BatchSavePreviewItem item) : INotifyPropertyChanged
+    {
+        public string Title { get; } = string.IsNullOrWhiteSpace(item.Job.Metadata.Id) ? item.Job.FileName :
+            item.Job.IsMultipart ? $"{item.Job.Metadata.Id} (+{item.Job.VideoPartCount - 1})" : item.Job.Metadata.Id;
+        public string SourcePath => item.Plan.SourceVideoPath;
+        public string TargetPath => item.Plan.TargetVideoPath;
+        public string Count { get; } = LocalizationService.Get("BatchPreview.ActionCount", item.Plan.Changes.Count);
+        public IReadOnlyList<PlanBadge> Badges { get; } = GetBadges(item.Plan).ToArray();
+        public string Summary => string.Join(" · ", new[] { Title, item.Job.FileName, Count }.Concat(Badges.Select(b => b.Action)));
+        public IReadOnlyList<SaveChangeRow> Changes
+        {
+            get => field ??= item.Plan.Changes.Select(c => SaveChangeRow.Create(c)).ToArray();
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public bool IsExpanded
+        {
+            get;
+            set
+            {
+                if (field == value) return;
+                field = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsExpanded)));
+            }
+        }
+
+        private static IEnumerable<PlanBadge> GetBadges(SavePlan plan)
+        {
+            if (plan.HasBlockingConflicts || plan.Changes.Any(c => c.IsBlocking))
+                yield return new(LocalizationService.Get("Preview.Action.Conflict"), SaveChangeTone.Error);
+            if (plan.Changes.Any(c => c.Kind == PlannedChangeKind.RemoveFile))
+                yield return new(LocalizationService.Get("Preview.Action.Remove"), SaveChangeTone.Error);
+            if (plan.OverwriteConflicts.Count > 0 || plan.Changes.Any(c =>
+                c.RequiresOverwrite || c.Kind is PlannedChangeKind.OverwriteFile or PlannedChangeKind.ReplaceImage))
+                yield return new(LocalizationService.Get("Preview.Action.Overwrite"), SaveChangeTone.Warning);
+            if (plan.RequiresVerifiedVideoCopy)
+                yield return plan.OrganizationOptions.CrossVolumeVerification == CrossVolumeVerificationMode.FullSha256
+                    ? new("SHA-256", SaveChangeTone.Normal)
+                    : new(LocalizationService.Get("Preview.Action.CopyFast"), SaveChangeTone.Warning);
+        }
+    }
+
+    private sealed record PlanBadge(string Action, SaveChangeTone Tone);
 
     private sealed record BatchIssueRow(string Header, string Message);
 }

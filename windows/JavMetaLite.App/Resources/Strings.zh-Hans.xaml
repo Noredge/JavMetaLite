@@ -263,7 +263,11 @@
     <sys:String x:Key="Status.BatchSaveComplete">批量保存结束：完成 {0}，失败 {1}，已取消 {2}，未开始 {3}。遇到失败或取消后不会继续后续项目。</sys:String>
     <sys:String x:Key="Error.MissingJobSaveConfiguration">影片缺少保存设置，请先打开该影片并确认输出设置。</sys:String>
     <sys:String x:Key="BatchPreview.Title">批量保存预览</sys:String>
-    <sys:String x:Key="BatchPreview.Description">选中影片已经统一验证。有效计划将严格按队列顺序执行；需要处理的影片不会进入本次保存；预览后发生变化的项目会被阻止。</sys:String>
+    <sys:String x:Key="BatchPreview.Description">按队列顺序保存，跳过需要处理的影片。预览后有变动的项目会被阻止。</sys:String>
+    <sys:String x:Key="BatchPreview.ExpandAll">全部展开</sys:String>
+    <sys:String x:Key="BatchPreview.CollapseAll">全部收起</sys:String>
+    <sys:String x:Key="BatchPreview.ActionCount">{0} 项</sys:String>
+    <sys:String x:Key="Preview.NewStills">新增 {0} 张剧照</sys:String>
     <sys:String x:Key="BatchPreview.Summary">可保存 {0} 部 · 需要处理 {1} 部 · 共 {2} 项文件动作</sys:String>
     <sys:String x:Key="BatchPreview.Blocked">至少一个影片存在阻止保存的冲突。请取消并修正后重新预览。</sys:String>
     <sys:String x:Key="BatchPreview.OverwriteWarning">部分目标文件已存在。必须明确确认覆盖后才能开始顺序保存。</sys:String>

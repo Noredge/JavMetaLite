@@ -51,7 +51,11 @@
     <sys:String x:Key="Status.BatchSaveComplete">Batch save finished: {0} completed, {1} failed, {2} canceled, {3} not started. Later items do not continue after a failure or cancellation.</sys:String>
     <sys:String x:Key="Error.MissingJobSaveConfiguration">A movie is missing save settings. Open it and confirm its output settings first.</sys:String>
     <sys:String x:Key="BatchPreview.Title">Batch save preview</sys:String>
-    <sys:String x:Key="BatchPreview.Description">Selected movies were validated together. Valid plans run strictly in queue order; movies needing attention are not saved, and changes made after preview are blocked.</sys:String>
+    <sys:String x:Key="BatchPreview.Description">Movies save in queue order. Movies needing attention are skipped. Changes after preview block saving.</sys:String>
+    <sys:String x:Key="BatchPreview.ExpandAll">Expand all</sys:String>
+    <sys:String x:Key="BatchPreview.CollapseAll">Collapse all</sys:String>
+    <sys:String x:Key="BatchPreview.ActionCount">Actions · {0}</sys:String>
+    <sys:String x:Key="Preview.NewStills">Add {0} stills</sys:String>
     <sys:String x:Key="BatchPreview.Summary">{0} ready to save · {1} need attention · {2} file actions</sys:String>
     <sys:String x:Key="BatchPreview.Blocked">At least one movie has a blocking conflict. Cancel, fix it, and preview again.</sys:String>
     <sys:String x:Key="BatchPreview.OverwriteWarning">Some target files already exist. Explicitly confirm the listed overwrites before sequential saving can start.</sys:String>

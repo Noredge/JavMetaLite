@@ -17,12 +17,37 @@ public partial class SavePreviewWindow : Window
         ShowTransferSummary(TransferSummary, [plan]);
         SourcePathTextBox.Text = plan.SourceVideoPath;
         TargetPathTextBox.Text = plan.TargetVideoPath;
-        ChangesList.ItemsSource = plan.Changes.Select(change =>
-            SaveChangeRow.Create(change, LocalizeDescription(change))).ToArray();
+        ChangesList.ItemsSource = PreviewRows(plan).ToArray();
         ConfigureWarnings();
     }
 
     public bool AllowOverwrite { get; private set; }
+
+    private static IEnumerable<object> PreviewRows(SavePlan plan)
+    {
+        // Fold only consecutive new stills. Replacements, removals and conflicts stay in order and visible.
+        var changes = plan.Changes;
+        var stillsDirectory = Path.Combine(plan.TargetDirectory, "extrafanart");
+        bool IsNewStill(PlannedFileChange change) =>
+            change is { Kind: PlannedChangeKind.CreateFile, IsBlocking: false, RequiresOverwrite: false, SourcePath: null }
+            && string.Equals(Path.GetDirectoryName(change.DestinationPath), stillsDirectory, StringComparison.OrdinalIgnoreCase);
+
+        for (var i = 0; i < changes.Count;)
+        {
+            var start = i;
+            while (i < changes.Count && IsNewStill(changes[i])) i++;
+            if (i - start >= 3)
+            {
+                yield return new NewStillGroup(LocalizationService.Get("Preview.NewStills", i - start),
+                    string.Join(Environment.NewLine, changes.Skip(start).Take(i - start).Select(c => c.DestinationPath)));
+                continue;
+            }
+
+            if (i == start) i++;
+            for (var j = start; j < i; j++)
+                yield return SaveChangeRow.Create(changes[j], LocalizeDescription(changes[j]));
+        }
+    }
 
     internal static void ShowTransferSummary(TextBlock label, IEnumerable<SavePlan> plans)
     {

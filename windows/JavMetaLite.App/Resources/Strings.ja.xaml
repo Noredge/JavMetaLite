@@ -56,7 +56,11 @@
     <sys:String x:Key="Status.BatchSaveComplete">一括保存完了：完了 {0}、失敗 {1}、キャンセル {2}、未開始 {3}。失敗またはキャンセル後の項目は続行しません。</sys:String>
     <sys:String x:Key="Error.MissingJobSaveConfiguration">保存設定がありません。動画を開いて出力設定を確認してください。</sys:String>
     <sys:String x:Key="BatchPreview.Title">一括保存プレビュー</sys:String>
-    <sys:String x:Key="BatchPreview.Description">選択した動画をまとめて検証しました。有効な計画はキュー順に実行され、要対応の動画は保存されません。プレビュー後に変更した項目はブロックされます。</sys:String>
+    <sys:String x:Key="BatchPreview.Description">キュー順に保存します。要対応の動画は除外し、プレビュー後に変更された項目は保存しません。</sys:String>
+    <sys:String x:Key="BatchPreview.ExpandAll">すべて展開</sys:String>
+    <sys:String x:Key="BatchPreview.CollapseAll">すべて折りたたむ</sys:String>
+    <sys:String x:Key="BatchPreview.ActionCount">{0} 件</sys:String>
+    <sys:String x:Key="Preview.NewStills">スチル画像を {0} 枚追加</sys:String>
     <sys:String x:Key="BatchPreview.Summary">保存可能 {0} 件 · 要対応 {1} 件 · ファイル操作 {2} 件</sys:String>
     <sys:String x:Key="BatchPreview.Blocked">少なくとも1作品に保存を妨げる競合があります。キャンセルして修正し、再度プレビューしてください。</sys:String>
     <sys:String x:Key="BatchPreview.OverwriteWarning">一部の保存先ファイルが既に存在します。順次保存の開始前に、表示された上書きを明示的に承認してください。</sys:String>
