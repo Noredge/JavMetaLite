@@ -13,7 +13,7 @@ JavMetaLite 可以逐部或批量整理本地影片。在同一页核对影片�
 
 | 平台 | 要求 | 下载 |
 | --- | --- | --- |
-| Windows **1.4.0** | Windows 10/11 x64 | [便携 ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.0/JavMetaLite-v1.4.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.0) |
+| Windows **1.4.1** | Windows 10/11 x64 | [便携 ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.1/JavMetaLite-v1.4.1-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.1) |
 | macOS **1.2.0** | Apple Silicon · macOS 15+ | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) |
 
 Windows 内置浏览器需要 WebView2。Mac 版采用 ad-hoc 签名，未经公证。[Mac 首次启动指南](macos/README.md#first-launch)

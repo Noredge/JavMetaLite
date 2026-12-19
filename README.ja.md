@@ -13,7 +13,7 @@ JavMetaLite は Windows と macOS で使える動画整理アプリです。作�
 
 | プラットフォーム | 動作環境 | ダウンロード |
 | --- | --- | --- |
-| Windows **1.4.0** | Windows 10/11 x64 | [ポータブル ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.0/JavMetaLite-v1.4.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.0) |
+| Windows **1.4.1** | Windows 10/11 x64 | [ポータブル ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.1/JavMetaLite-v1.4.1-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.1) |
 | macOS **1.2.0** | Apple Silicon · macOS 15 以降 | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) |
 
 Windows 版の内蔵ブラウザーには WebView2 が必要です。Mac 版はアドホック署名済みで、Apple の公証は受けていません。[Mac 版の初回起動ガイド](macos/README.md#first-launch)

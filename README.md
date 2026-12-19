@@ -13,7 +13,7 @@ Review movie details and artwork side by side, then save Jellyfin-compatible NFO
 
 | Platform | Requirements | Download |
 | --- | --- | --- |
-| Windows **1.4.0** | Windows 10/11 x64 | [Portable ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.0/JavMetaLite-v1.4.0-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.0) |
+| Windows **1.4.1** | Windows 10/11 x64 | [Portable ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.1/JavMetaLite-v1.4.1-win-x64-portable.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.1) |
 | macOS **1.2.0** | Apple Silicon · macOS 15+ | [App ZIP](https://github.com/Noredge/JavMetaLite/releases/download/macos-v1.2.0/JavMetaLite-macOS-arm64-Release-adhoc.zip) · [Release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) |
 
 The Windows app uses WebView2 for its embedded browser. The Mac app is ad-hoc signed and has not been notarized. [First launch on macOS](macos/README.md#first-launch)

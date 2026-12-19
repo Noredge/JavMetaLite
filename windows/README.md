@@ -4,7 +4,7 @@ JavMetaLite runs on Windows 10 and 11 (x64). The portable ZIP includes the .NET 
 
 ## Quick start (Windows)
 
-1. Extract the [published Windows 1.4.0 ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.0/JavMetaLite-v1.4.0-win-x64-portable.zip) and run `JavMetaLite.exe`.
+1. Extract the [published Windows 1.4.1 ZIP](https://github.com/Noredge/JavMetaLite/releases/download/v1.4.1/JavMetaLite-v1.4.1-win-x64-portable.zip) and run `JavMetaLite.exe`.
 2. Press **Ctrl+O** or drop files and folders together. Review the recognized movies and any multipart groups before adding them.
 3. Inspect the local NFO and artwork. Choose a provider to look up a catalog number or search the checked movies. LibreDMM is the default. R18.dev may rate-limit batches.
 4. Edit the details, choose outputs and a destination in **Save settings**, then check the planned changes before saving.
