@@ -58,6 +58,13 @@ dotnet run --project windows/JavMetaLite.UiSmokeTests -c Release -- --screenshot
 
 The command renders the WPF windows with fictional local movies and a sample save plan. It never executes the plan or captures the desktop. Review the four workspaces and save previews, the filtered dark workspace and the two artwork views. Copy only the reviewed PNGs into `docs/images/`, update the four READMEs and [gallery](../SCREENSHOTS.md), and remove superseded Windows captures.
 
+To reproduce the compact batch preview with 14 fictional movies and 227 actions, use a fresh directory for each language. The gallery uses `batch.png` from each run.
+
+```powershell
+dotnet run --project windows/JavMetaLite.UiSmokeTests -c Release -- --preview-rows artifacts/batch-en en light
+dotnet run --project windows/JavMetaLite.UiSmokeTests -c Release -- --preview-rows artifacts/batch-zh-Hans zh-Hans light
+```
+
 ## Portable package
 
 ```powershell

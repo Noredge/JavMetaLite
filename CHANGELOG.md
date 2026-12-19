@@ -1,5 +1,13 @@
 # Changelog
 
+## Windows 1.4.1
+
+- Batch save previews start with one row per movie. Expand a row to review its paths and file actions, or expand and collapse the entire list.
+- The destination, transfer mode for cross-drive copies, action count and warnings for conflicts, overwrites and removals stay visible when collapsed.
+- Single-movie previews group three or more consecutive new stills. Replacements and removals remain separate. Save order, overwrite confirmation and verification are unchanged.
+
+[Windows release](https://github.com/Noredge/JavMetaLite/releases/tag/v1.4.1)
+
 ## macOS 1.2.0
 
 Build 54 · [macOS release](https://github.com/Noredge/JavMetaLite/releases/tag/macos-v1.2.0) · [Screenshots](docs/SCREENSHOTS.md#macos-120) · [Build from source](macos/README.md#build-and-test)

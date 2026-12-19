@@ -1,10 +1,10 @@
 # Screenshots
 
-[Windows](#windows-140) · [macOS](#macos-120)
+[Windows](#windows-14) · [macOS](#macos-120)
 
 All movie titles, images and paths shown here are fictional.
 
-## Windows 1.4.0
+## Windows 1.4
 
 Drop movies and folders into the workspace to review local NFO data alongside the poster and full cover.
 
@@ -17,6 +17,14 @@ Drop movies and folders into the workspace to review local NFO data alongside th
 Press **Ctrl+F** to search by ID, title or filename. Here three movies match “COAST” and a fourth is still checked. Choose **Check visible only** to limit the next search or save to the three matches.
 
 ![Dark theme with three matches and one hidden checked movie](images/windows-1.4.0-workspace-dark.en.png)
+
+### Review a batch in Windows 1.4.1
+
+Each row shows the movie's destination and action count. Expand a row to inspect individual files. Warnings about overwrites, removals and conflicts stay visible when rows are closed.
+
+![Batch save preview showing 14 movies and 227 file actions](images/windows-1.4.1-batch.en.png)
+
+[简体中文](images/windows-1.4.1-batch.zh-Hans.png)
 
 ### Review changes before saving
 
